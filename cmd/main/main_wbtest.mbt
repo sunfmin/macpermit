@@ -303,6 +303,45 @@ test "argv is the command it names with what it was given; anything else is refu
 }
 
 ///|
+test "a command's request holds what its arguments were given, and names one it lacks" {
+  let manual = manual()
+  let asked = fn(argv : Array[String]) -> Result[Json, String] {
+    guard! manual.parse(argv) is Run(command, args)
+    manual.request(command, args)
+  }
+  for
+    one in [
+      (["status"], @core.Request::Status(app=None)),
+      (["status", "/A.app"], Status(app=Some("/A.app"))),
+      (["doctor"], Doctor),
+      (
+        ["on", "/A.app", "--accessibility", "--dry-run"],
+        On(
+          app="/A.app",
+          accessibility=true,
+          screen_recording=false,
+          dry_run=true,
+        ),
+      ),
+      (
+        ["off", "/A.app", "--screen-recording"],
+        Off(
+          app="/A.app",
+          accessibility=false,
+          screen_recording=true,
+          dry_run=false,
+        ),
+      ),
+    ] {
+    guard! asked(one.0) is Ok(json)
+    assert_eq(@json.from_json(json), one.1)
+  }
+  // An app given as nothing is no app.
+  guard! asked(["on", "", "--accessibility"]) is Err(why)
+  assert_eq(why, "`macpermit on` takes `<app>`")
+}
+
+///|
 test "the manual is whole" {
   @help.check(manual())
 }
