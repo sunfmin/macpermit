@@ -12,6 +12,58 @@
   },
   "loosened": [],
   "kept": [],
+  "kept_files": [
+    {
+      "suite": "moonbit",
+      "file": "service/change.mbt",
+      "prod_lines": 667,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "part of the package service, whose interface is `handle` and its `Host`: how the page is looked at again, pressed and typed into, a password given once, and a run settled all sit behind it, and the tests run it through `handle` (two take the number of typed pieces from `pieces`). Which step comes next is not here but proved in settings. Its functions share one `Run` and are private; splitting the file would move them, not hide more"
+    },
+    {
+      "suite": "moonbit",
+      "file": "service/service.mbt",
+      "prod_lines": 453,
+      "commits_90d": 9,
+      "commits_total": 9,
+      "reason": "holds `handle`, the one function the binary calls, over status, on and off: refusals before a press, the admin right around it, and the answer read back. A caller learns a `Request` and an `Answer`; every ordering rule stays inside, and the tests cross the same seam with stand-ins in a `Host`. Its churn was the tool's first days, behind that interface"
+    },
+    {
+      "suite": "moonbit",
+      "file": "settings/rules.mbt",
+      "prod_lines": 522,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "a pure module behind `decide`, `satisfied` and the record `Done`: all that may be pressed, and when the password may go, is decided here and proved by `moon prove`, contracts being a good part of its lines. `Done` keeps a counter a control, not a map, because the contracts speak of each"
+    }
+  ],
+  "kept_spans": [
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 161,
+      "end": 242,
+      "hash": "de680664995b2214",
+      "reason": "run through the built program: the dispatch to a request and its printed answer by \"doctor answers its findings, exit 0\" and \"on, run for real: the password shows in no process, answer or log\"; the exit code of a run that stopped short by \"a signal midway: the right is given back, the question cancelled, and it is said\"; `help` and a refusal in words by \"a refusal in words is an error and a fix line, a text of several lines as many, the exit code --json's\"; the rest of `main` by \"--version names the binary and its stamped version\" and \"--help answers the manual's index\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/markdown.mbt",
+      "start": 102,
+      "end": 135,
+      "hash": "328b3b5bd5c6487f",
+      "reason": "tide-cli's copied library, which its own gate tests in help/help_test.mbt: `links` and `sentence` read topics and `help:` links, and this manual has neither, so a test here would assert nothing of macpermit; the headed file is not edited, as that ends its upgrades"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/help.mbt",
+      "start": 738,
+      "end": 773,
+      "hash": "c2f113188be09540",
+      "reason": "tide-cli's copied library, which its own gate tests in help/help_test.mbt: `paths` is for a tool with a server and the end of `topic_help` for a manual with topics, and macpermit has neither, so a test here would assert nothing of macpermit; the headed file is not edited, as that ends its upgrades"
+    }
+  ],
   "measured": {
     "moonbit": {
       "uncovered_lines": 352,
