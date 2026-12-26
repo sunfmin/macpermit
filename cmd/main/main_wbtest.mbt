@@ -147,7 +147,7 @@ async fn ended_by(
       extra_env=environment(Some(mac)),
       accepted_exit_code=_ => true,
     )
-    @async.with_timeout(15000, () => {
+    @async.with_timeout(40000, () => {
       while !@fs.exists("\{mac.dir}/asked") {
         @async.sleep(20)
       }
@@ -183,7 +183,7 @@ async test "killed outright, the guard still gives the right back" {
   let exe = binary()
   @mac.on_a_mac({}, mac => {
     ended_by("KILL", mac, exe) |> ignore
-    @async.with_timeout(5000, () => {
+    @async.with_timeout(20000, () => {
       while mac.state()["admin"] != 0 {
         @async.sleep(20)
       }

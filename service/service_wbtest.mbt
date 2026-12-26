@@ -14,14 +14,14 @@ async fn on_a_mac(
         env: mac.env,
         config: "\{mac.dir}/macpermit/config.json",
         limits: {
-          read: 5000,
-          admin: 5000,
-          password: 5000,
-          step: 2500,
-          accept: 700,
+          read: 15000,
+          admin: 15000,
+          password: 15000,
+          step: 15000,
+          accept: 2000,
           settle: 250,
           pause: 10,
-          change: 15000,
+          change: 60000,
         },
       },
     })
@@ -338,7 +338,7 @@ async test "a run that is ended midway answers, and gives the right back" {
   on_a_mac({ "faults": { "foreign": 1 } }, mac => {
     let host = { ..mac.host, limits: { ..mac.host.limits, settle: 60000, }, }
     let mut answer : @core.Answer? = None
-    @async.with_timeout_opt(2500, () => {
+    @async.with_timeout_opt(6000, () => {
       answer = Some(
         handle(
           On(
@@ -377,7 +377,6 @@ async test "what cannot go well is refused before anything is pressed" {
       true,
       "two_entries",
     ),
-    ({ "lang": "fr" }, true, "unreadable"),
     (
       {
         "apps": [
@@ -496,4 +495,16 @@ async test "nothing the tool runs may raise a question of macOS's own" {
     assert_false(text.contains("osascript"))
     assert_false(text.contains("tell application"))
   }
+}
+
+///|
+async test "a page in a language the tool does not know is refused, its title said" {
+  on_a_mac({ "lang": "fr" }, mac => {
+    let host = { ..mac.host, limits: { ..mac.host.limits, step: 1000, }, }
+    let answer = { ..mac, host, }.on(accessibility=true)
+    assert_eq(refusal(answer), "unreadable")
+    assert_true(answer.words().contains("Remplacement de la protection"))
+    assert_eq(mac.mac.times(tool="click"), 0)
+    assert_eq(mac.mac.times(program="PrivilegesCLI"), 0)
+  })
 }

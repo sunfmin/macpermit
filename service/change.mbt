@@ -120,8 +120,13 @@ async fn Driver::open(
       if before == Some(page.entries) {
         return page
       }
+      let first = before is None
       before = Some(page.entries)
-      "its list keeps changing"
+      if first {
+        "it was read only once in that time"
+      } else {
+        "its list keeps changing"
+      }
     } catch {
       error => {
         before = None
@@ -131,7 +136,7 @@ async fn Driver::open(
     if @async.now() - start > limits.step.to_int64() {
       raise Refuse(
         Unreadable,
-        "the page of \{@core.permission_name(permission)} cannot be read: \{why}",
+        "the page of \{@core.permission_name(permission)} cannot be read in \{limits.step / 1000} s: \{why}",
         "open System Settings, Privacy & Security, and see what it shows; `\{@core.binary} doctor` says whether this Mac is set up",
       )
     }
