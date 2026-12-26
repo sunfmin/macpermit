@@ -54,6 +54,14 @@
       "end": 135,
       "hash": "328b3b5bd5c6487f",
       "reason": "tide-cli's copied library, which its own gate tests in help/help_test.mbt: `links` and `sentence` read topics and `help:` links, and this manual has neither, so a test here would assert nothing of macpermit; the headed file is not edited, as that ends its upgrades"
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/help.mbt",
+      "start": 738,
+      "end": 773,
+      "hash": "c2f113188be09540",
+      "reason": "tide-cli's copied library, which its own gate tests in help/help_test.mbt: `paths` is for a tool with a server and the end of `topic_help` for a manual with topics, and macpermit has neither, so a test here would assert nothing of macpermit; the headed file is not edited, as that ends its upgrades"
     }
   ],
   "measured": {
