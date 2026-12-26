@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "Argv and environment, which `ps` shows, never hold it.",
+  "source": "docs/adr/0002-the-password-goes-by-stdin.md:5",
+  "why": "It weighs the way not taken"
+}

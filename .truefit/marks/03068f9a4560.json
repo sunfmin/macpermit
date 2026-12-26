@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The page is read first and only what is missing is changed; it is read again after; a dry run answers the plan and presses nothing; what is so already is a success that did nothing; a run that falls short exits with a code of its own, and says what is left.",
+  "source": "docs/adr/0001-its-own-run-not-converge.md:9",
+  "why": "It weighs the way not taken"
+}

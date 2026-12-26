@@ -1,5 +1,3 @@
-// tide-cli skeleton 54, 9258cc82139cfab8: tide-cli upgrade rewrites this file while the hash matches the rest of it; delete this line to keep your edits.
-
 ///|
 /// The binary built for native: the path of its executable.
 async fn binary() -> String {
@@ -29,11 +27,13 @@ async fn binary() -> String {
 ///|
 /// What the real binary answers `args`: its exit code, stdout and stderr.
 /// Asked for JSON, with `--json` before them, unless in `words`, `args`
-/// alone. `exe` is the binary already built, when a test has it.
+/// alone, on the stand-ins' `mac`: without one, no command that asks the
+/// Mac anything. `exe` is the binary already built, when a test has it.
 async fn run(
   args : Array[String],
   exe? : String,
   words~ : Bool = false,
+  mac? : @mac.Mac,
 ) -> (Int32, String, String) {
   let args = if words { args } else { ["--json", ..args] }
   let exe = match exe {
@@ -43,6 +43,7 @@ async fn run(
   let ran = @process.run(
     exe,
     args,
+    extra_env=environment(mac),
     stdin=Empty,
     stdout=Collect,
     stderr=Collect,
@@ -52,10 +53,140 @@ async fn run(
 }
 
 ///|
+/// The environment in which the binary finds `mac`'s stand-ins first.
+fn environment(mac : @mac.Mac?) -> Map[String, String] {
+  match mac {
+    None => Map([])
+    Some(mac) => {
+      let env = mac.env.copy()
+      env["PATH"] = mac.path
+      env["XDG_CONFIG_HOME"] = mac.dir
+      env
+    }
+  }
+}
+
+///|
 async test "doctor answers its findings, exit 0" {
-  let (code, out, err) = run(["doctor"])
-  assert_eq((code, err), (0, ""))
-  assert_eq(@json.parse(out), { "findings": [] })
+  @mac.on_a_mac({}, mac => {
+    let (code, out, err) = run(["doctor"], mac~)
+    assert_eq((code, err), (0, ""))
+    assert_eq(@json.parse(out), { "findings": [] })
+  })
+}
+
+///|
+/// What `ps` shows of every process now, its environment too.
+async fn processes() -> String {
+  @process.run("/bin/ps", ["-axwwE", "-o", "command"], stdout=Collect).stdout_text()
+}
+
+///|
+async test "on, run for real: the password shows in no process, answer or log" {
+  let exe = binary()
+  @mac.on_a_mac({ "faults": { "touch": 1 } }, mac => {
+    let mut answered : (Int32, String, String)? = None
+    let mut looks = 0
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        answered = Some(run(["on", mac.app(), "--accessibility"], exe~, mac~))
+      })
+      while answered is None {
+        let seen = processes()
+        looks = looks + 1
+        assert_false(seen.contains("Orchard"))
+        @async.sleep(5)
+      }
+    })
+    assert_true(looks > 20, msg="only \{looks} looks")
+    guard! answered is Some((code, out, err))
+    assert_eq((code, err), (0, ""))
+    guard! @json.parse(out)
+      is {
+        "changed": True,
+        "permissions": [{ "after": "on", "why": "", .. }],
+        ..
+      }
+    let state = @fs.read_text("\{mac.dir}/state.json")
+    assert_true(state.contains("\"text\":\"right\""))
+    assert_false((state + out).contains("Orchard"))
+  })
+}
+
+///|
+/// Starts `on` with an owner's command that never answers, and sends the
+/// binary `signal` once it waits for that as an administrator. What it
+/// answered.
+async fn ended_by(
+  signal : String,
+  mac : @mac.Mac,
+  exe : String,
+) -> (Int32, String) {
+  mac.write(
+    "password",
+    "#!/bin/sh\ntouch '\{mac.dir}/asked'\nexec sleep 20\n",
+    0o700,
+  )
+  let mut code = -1
+  @async.with_task_group(group => {
+    let started = @process.spawn(
+      group,
+      "/bin/sh",
+      [
+        "-c",
+        "echo $$ >'\{mac.dir}/pid'; exec \"$@\" >'\{mac.dir}/out'",
+        "sh",
+        exe,
+        "--json",
+        "on",
+        mac.app(),
+        "--accessibility",
+      ],
+      extra_env=environment(Some(mac)),
+      accepted_exit_code=_ => true,
+    )
+    @async.with_timeout(15000, () => {
+      while !@fs.exists("\{mac.dir}/asked") {
+        @async.sleep(20)
+      }
+    })
+    assert_eq(mac.state()["admin"], 1)
+    let pid = @fs.read_text("\{mac.dir}/pid").trim().to_owned()
+    @process.run("/bin/kill", ["-\{signal}", pid]) |> ignore
+    code = started.wait()
+  })
+  (code, @fs.read_text("\{mac.dir}/out"))
+}
+
+///|
+async test "a signal midway: the right is given back, the question cancelled, and it is said" {
+  let exe = binary()
+  @mac.on_a_mac({}, mac => {
+    let (code, out) = ended_by("TERM", mac, exe)
+    let state = mac.state()
+    assert_eq((state["admin"], state["sheet"]), (0, Json::null()))
+    assert_eq(code, 40)
+    guard! @json.parse(out)
+      is {
+        "changed": False,
+        "permissions": [{ "after": "absent", "why": String(why), .. }],
+        ..
+      }
+    assert_eq(why, "a signal ended the run")
+  })
+}
+
+///|
+async test "killed outright, the guard still gives the right back" {
+  let exe = binary()
+  @mac.on_a_mac({}, mac => {
+    ended_by("KILL", mac, exe) |> ignore
+    @async.with_timeout(5000, () => {
+      while mac.state()["admin"] != 0 {
+        @async.sleep(20)
+      }
+    })
+  })
 }
 
 ///|

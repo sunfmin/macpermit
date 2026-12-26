@@ -117,7 +117,9 @@ sub draw {
       button($row, "Details for “$app->{name}”", undef, automation_id => "$app->{name}_Details");
       el($row, 'AXStaticText', undef, label => $app->{detail}, value => $app->{detail});
     }
-    my $add = el($window, 'AXMenuButton', 'add', automation_id => 'plus', label => $w->{add});
+    my $add = el($window, 'AXMenuButton', 'add', label => $w->{add},
+      # The real page gives this identifier on one opening and not on another.
+      ($s->{plus} ? (automation_id => 'plus') : ()));
     if ($s->{menu}) {
       my $menu = el($add, 'AXMenu', 'close');
       el($menu, 'AXMenuItem', undef, label => $w->{recent}, enabled => JSON::PP::false);

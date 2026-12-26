@@ -1,0 +1,6 @@
+// The Mac of stand-ins that the tests of `service` and of the binary run on.
+import {
+  "macpermit/scratch",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/json",
+}

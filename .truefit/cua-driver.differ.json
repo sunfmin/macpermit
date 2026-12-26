@@ -1,0 +1,26 @@
+{
+  "by": "truefit 0.1.57",
+  "cases": {
+    "a-token-no-look-gave": "agree",
+    "its-own-permissions": "agree",
+    "no-daemon": "not run",
+    "records-nothing": "agree",
+    "system-settings-among-the-apps": "agree",
+    "the-accessibility-page": "differ",
+    "the-screen-recording-page": "agree"
+  },
+  "date": "2026-12-26",
+  "differ": {
+    "the-accessibility-page": [
+      "stdout"
+    ]
+  },
+  "digest": "ad21a424f41b150c813e302c3e6bb198605a6a2851facd68d7aeb9795a3debc5",
+  "inputs": {
+    "tests/contract/scene": "49e6c8724ddb74c941349b47d51ee432dfce268210617a93bec66c1162e9a1de",
+    "tests/standins/cua-driver": "a53a7fffc60c9d4885c7baa06183d4de3591aa7f4653c5bc004a49e4430a3c47",
+    "truefit.toml [[standin]]": "6effdfd5aa495b8f41dfec69dadb93822366fd48035a3070cfcf6d217c88096f"
+  },
+  "target": null,
+  "version": "cua-driver 0.86.0"
+}

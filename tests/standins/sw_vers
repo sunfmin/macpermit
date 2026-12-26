@@ -1,0 +1,4 @@
+#!/usr/bin/perl
+# Stands in for macOS's `sw_vers -productVersion`: always a macOS 27.
+die "sw_vers stand-in: @ARGV\n" unless "@ARGV" eq '-productVersion';
+print "27.3.1\n";

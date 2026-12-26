@@ -8,4 +8,4 @@ The pasteboard was the other way. It is worse: every app may read it, clipboard 
 
 A driver that records keeps each call's arguments, so the tool refuses to begin while it records, and asks again right before it types.
 
-The password is given once to a question: one that System Settings itself shows, that names this app and what this run began. A password refused once is not tried again.
+The password is typed at most once into a question, and only into one that System Settings itself shows, that names this app and what this run began. A password refused once is not tried again.

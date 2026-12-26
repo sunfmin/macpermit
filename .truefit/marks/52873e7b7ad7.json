@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "It is worse: every app may read it, clipboard histories and other devices do, and what was on it must be put back.",
+  "source": "docs/adr/0002-the-password-goes-by-stdin.md:7",
+  "why": "It weighs the way not taken"
+}

@@ -1,0 +1,102 @@
+#!/bin/sh
+# Plays one scene, `scene <program> <name>`, against a stand-in or its real
+# program, and prints only what macpermit reads of the answers (service/,
+# page/tree.mbt), so truefit can compare the two. Never an app's name of the
+# real lists. Every scene of Cua Driver only reads; the one scene that makes
+# its user an administrator is run only where its owner allowed it.
+set -u
+program=$1
+scene=$2
+export MACPERMIT_STANDIN="$PWD/state.json"
+cat >"$MACPERMIT_STANDIN" <<'JSON'
+{"lang":"en","page":"acc","admin":0,"secret":"","faults":{},"log":[],"recent":[],"apps":[],"audio":[{"name":"Alpha","on":1}],
+"acc":[{"name":"Alpha","detail":"Control your entire Mac and all apps"}],"scr":[{"name":"Alpha","on":1}]}
+JSON
+case $program in
+*/standins/*) opener=$(dirname "$program")/open ;;
+*) opener=/usr/bin/open ;;
+esac
+
+call() { jq -cn "$2 + {session: \"macpermit-contract\"}" | "$program" call "$1"; }
+
+window() { # the page named $1 as elements, once its title is $2
+  "$opener" -g "x-apple.systempreferences:com.apple.preference.security?$1" || return 1
+  pid=$(call list_apps '{}' | jq '.apps[] | select(.bundle_id == "com.apple.systempreferences") | .pid')
+  tries=0
+  while [ "$tries" -lt 40 ]; do
+    id=$(call list_windows "{pid: $pid}" | jq --arg title "$2" '[.windows[] | select(.title == $title)][0].window_id // empty')
+    [ -n "$id" ] && break
+    tries=$((tries + 1))
+    sleep 0.1
+  done
+  sleep "$3"
+  call get_window_state "{pid: $pid, window_id: $id, include_screenshot: false, tree_format: \"elements\", max_elements: 4000}"
+}
+
+wait_real() { case $program in */standins/*) echo 0 ;; *) echo 1.5 ;; esac; }
+
+case $scene in
+permissions)
+  "$program" permissions status --json |
+    jq -c '[.daemon_running, .accessibility, .screen_recording]'
+  ;;
+apps)
+  call list_apps '{}' | jq -c '.apps[] | select(.bundle_id == "com.apple.systempreferences")
+    | [.launch_path, (.pid, .running | type)]'
+  ;;
+recording) call get_recording_state '{}' | jq -c '[.enabled, .recording]' ;;
+accessibility)
+  window Privacy_Accessibility 'System & App Protection Override' "$(wait_real)" | jq -c '
+    .elements as $all | [.window_title, .truncated],
+    ([$all[] | select((.automation_id // "") | endswith("_Title"))][0] as $title
+      | $all[] | select(.element_index == $title.parent_index)
+      | [.role, .selected, (.element_token | type)],
+        ([$all[] | select(.parent_index == $title.parent_index and .role == "AXStaticText" and (.automation_id // "") == "")] | length)),
+    ($all[] | select(.role == "AXMenuButton" and .label == "Add") | [.role, .label, .enabled]),
+    ($all[] | select(.role == "AXButton" and .label == "Remove") | [.role, .enabled])'
+  ;;
+screen-recording)
+  window Privacy_ScreenCapture 'Screen & System Audio Recording' "$(wait_real)" | jq -c '
+    .elements as $all | [.window_title, .truncated],
+    ([$all[] | select((.automation_id // "") | endswith("_Toggle"))][0]
+      | [.role, (.value | type), (.value | IN("0", "1"))]),
+    ([$all[] | select(.role == "AXButton" and .label == "Add")] | length)'
+  ;;
+no-such-token)
+  # A token no look ever gave: nothing can be pressed by it.
+  call click '{element_token: "s0:99999"}' >answer.json
+  echo "exit $?"
+  jq -c '[.status, (.refusal.code, .refusal.message | type)]' answer.json
+  ;;
+opens)
+  if "$program" -g 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'; then
+    echo opens
+  fi
+  ;;
+admin)
+  "$program" --add --reason 'Check that macpermit reads PrivilegesCLI rightly' >/dev/null 2>&1
+  echo "add $?"
+  "$program" --remove >/dev/null 2>&1
+  echo "remove $?"
+  ;;
+refused)
+  if "$program" --add --reason 'Check that macpermit reads PrivilegesCLI rightly' >/dev/null 2>&1; then
+    echo made
+  else
+    echo refused
+  fi
+  ;;
+member)
+  said=$("$program" -o checkmember -m "$(id -un)" admin)
+  code=$?
+  case "$code $said" in
+  "0 yes "* | "67 no "*) echo "said as its exit code" ;;
+  *) echo "$code $said" ;;
+  esac
+  ;;
+version) "$program" -productVersion | cut -d. -f1 ;;
+*)
+  echo "scene: no scene \`$scene\`" >&2
+  exit 2
+  ;;
+esac

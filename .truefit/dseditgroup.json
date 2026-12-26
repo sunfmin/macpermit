@@ -1,0 +1,15 @@
+{
+  "by": "truefit 0.1.57",
+  "cases": {
+    "whether-an-administrator": "agree"
+  },
+  "date": "2026-12-26",
+  "digest": "b0032e0bb28da30e7ae44d506b9bb3a2ea50d55232bec1516fc8e15c0efbc08d",
+  "inputs": {
+    "tests/contract/scene": "a746041eaddd56fb0ed30b3dc94e8ace56e876781cc9a9adb180ae3be72dc388",
+    "tests/standins/dseditgroup": "705c8b62f400ebc39b1e0b7600fe7b50ffa41b4e1de116e3cf907fd4138f14b4",
+    "truefit.toml [[standin]]": "abbe20e87aefa943b97388cc4a19eeec659fdda06caf22c6ee4753f0d353ddb2"
+  },
+  "target": null,
+  "version": null
+}

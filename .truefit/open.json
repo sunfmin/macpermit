@@ -1,0 +1,15 @@
+{
+  "by": "truefit 0.1.57",
+  "cases": {
+    "opens-a-page": "agree"
+  },
+  "date": "2026-12-26",
+  "digest": "1c3214d4d97ad557686dc2cc8584e6ff4ea213a78c4a92f652d2ee8474cd5e7f",
+  "inputs": {
+    "tests/contract/scene": "a746041eaddd56fb0ed30b3dc94e8ace56e876781cc9a9adb180ae3be72dc388",
+    "tests/standins/open": "183b9d4d3333dce21e3043311d1aebf17eac786e65849e09f53d5d8b7e0a63f7",
+    "truefit.toml [[standin]]": "0de92ad4fe682411fd6611540bc2a842044bf5efd35e7615fdf6aefe3b756a19"
+  },
+  "target": null,
+  "version": null
+}

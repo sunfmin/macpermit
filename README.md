@@ -1,6 +1,6 @@
 # macpermit
 
-`macpermit` is a command-line tool whose first reader is an AI agent. Say here, in a sentence or two, what it does and for whom.
+`macpermit` is a command-line tool whose first reader is an AI agent. It turns the Accessibility and Screen Recording permissions of a Mac on and off for one app its owner names, by pressing the buttons of System Settings through [Cua Driver](https://github.com/trycua/cua), and reads each before and after.
 
 ## Use
 

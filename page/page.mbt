@@ -337,7 +337,12 @@ pub fn Page::read(
     }
     let chosen = rows.iter().filter(row => row.2).collect()
     let add = match permission {
-      Accessibility => button(outside, node => node.id == "plus")
+      Accessibility =>
+        // Its identifier `plus` is there on one opening, gone on another.
+        button(outside, node => {
+          node.role == "AXMenuButton" &&
+          (node.id == "plus" || node.text == words.add)
+        })
       ScreenRecording =>
         button(outside, node => {
           node.role == "AXButton" && node.text == words.add

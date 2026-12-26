@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The owner configures a command that prints it; the tool runs it only once the question on screen is known.",
+  "source": "docs/adr/0002-the-password-goes-by-stdin.md:3",
+  "why": "It weighs the way not taken"
+}

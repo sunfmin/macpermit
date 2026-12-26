@@ -1,0 +1,6 @@
+{
+  "mark": "promise",
+  "sentence": "The password is typed at most once into a question, and only into one that System Settings itself shows, that names this app and what this run began.",
+  "source": "docs/adr/0002-the-password-goes-by-stdin.md:11",
+  "why": "It weighs the way not taken"
+}
