@@ -51,18 +51,17 @@ if ("@argv" eq 'permissions status --json') {
 if ($down) { keep(); print STDERR "daemon is not running\n"; exit 1 }
 my $tool = $argv[1];
 my $args = $json->decode(do { local $/; <STDIN> });
-# What is typed may be nowhere but on stdin: looked for here, by its longest
-# word, as `ps` shows no environment of a program of macOS's own.
+# What is typed may be nowhere but on stdin: looked for here, as `ps` shows
+# no environment of a program of macOS's own.
 if ($tool eq 'type_text') {
-  my ($word) = sort { length $b <=> length $a } $args->{text} =~ /(\w+)/g;
-  $s->{leaked} = 1 if grep { index(decode_utf8($_), $word) >= 0 } @ARGV, %ENV;
+  $s->{leaked} = 1 if length $args->{text} >= 4 && grep { index(decode_utf8($_), $args->{text}) >= 0 } @ARGV, %ENV;
   $s->{log}[-1]{argv} = [@argv[0, 1]];
 }
 unless (@argv == 2 && $argv[0] eq 'call') { keep(); die "cua-driver stand-in: not `call <tool>`\n" }
 my $session = $args->{session} // die "no session\n";
 my $said = {%$args};
 if ($tool eq 'type_text') {
-  $said->{text} = sha256_hex(encode_utf8($args->{text})) eq $s->{secret} ? 'right' : 'wrong';
+  $said->{text} = 'given';
 }
 @{ $s->{log}[-1] }{qw(tool args)} = ($tool, $said);
 
@@ -74,6 +73,7 @@ my %words = (
     all => 'Override System Protections', some => 'Choose Apps',
     review => 'Your Mac will not be able to protect your data from “%s”.', ok => 'OK, ',
     allow => 'Allow System & App Protection Override', use => 'Use Password…',
+    unlock => 'Privacy & Security is trying to modify your system settings.',
     ask_allow => 'Allow “%s” to override system protections so it can control your Mac and apps?',
     ask_remove => 'Remove “%s” from System & App Protection Override?',
     quit_on => '“%s” may not be able to record the contents of your screen until it is quit.',
@@ -87,6 +87,7 @@ my %words = (
     all => '覆盖系统保护', some => '选取App',
     review => 'Mac将无法保护你的数据不被“%s”访问。', ok => '好，',
     allow => '允许系统与App保护覆盖', use => '使用密码…',
+    unlock => '“隐私与安全性”正在尝试修改你的系统设置。',
     ask_allow => '要允许“%s”覆盖系统保护以控制Mac和App吗？',
     ask_remove => '从“系统与App保护覆盖”移除“%s”？',
     quit_on => '“%s”将无法录制屏幕内容，直至退出。',
@@ -175,6 +176,11 @@ sub draw {
     seen($in, 'A profile wants to manage this Mac.');
     button($in, 'Allow', 'never');
     button($in, $w->{cancel}, 'never');
+  } elsif ($kind eq 'unlock') {
+    # Asked for any change of the page: it names neither app nor action.
+    seen($in, $w->{unlock});
+    button($in, $w->{use}, 'never');
+    button($in, $w->{cancel}, 'cancel');
   } elsif ($kind eq 'choose') {
     seen($in, sprintf $w->{choose}, $name);
     button($in, $w->{all}, 'all');
@@ -191,7 +197,9 @@ sub draw {
       button($in, $w->{use}, 'use');
     } else {
       el($in, 'AXTextField', 'user', value => $sheet->{user});
-      el($in, 'AXTextField', 'secure', subrole => 'AXSecureTextField', value => $sheet->{typed} ? '•••' : '');
+      el($in, 'AXTextField', 'secure', subrole => 'AXSecureTextField', 
+        # One dot a letter, as the real one shows; or nothing at all.
+        ($s->{shows_nothing} || !$sheet->{typed} ? () : (value => '•' x length decode_utf8(pack 'H*', $sheet->{typed}))));
     }
     button($in, $w->{cancel}, 'cancel');
   } elsif ($kind eq 'quit') {
@@ -216,7 +224,8 @@ sub press {
   my ($does) = @_;
   my $sheet = $s->{sheet};
   my $panel = $sheet && $sheet->{kind} eq 'panel';
-  if ($does eq 'add') { $s->{menu} = 1 unless fault('lost_add') }
+  if ($does =~ /^(?:add|panel)$/ && fault('unlock')) { $s->{menu} = 0; $s->{sheet} = { kind => 'unlock', late => 1 } }
+  elsif ($does eq 'add') { $s->{menu} = 1 unless fault('lost_add') }
   elsif ($does eq 'close') { $s->{menu} = 0 }
   elsif ($does =~ /^recent (\d+)$/) {
     $s->{menu} = 0;
@@ -261,7 +270,7 @@ sub press {
 }
 sub submit {
   my $sheet = $s->{sheet};
-  my $right = ($sheet->{typed} // '') eq 'right' && $sheet->{user} eq $me && $s->{admin};
+  my $right = sha256_hex(pack 'H*', $sheet->{typed} // '') eq $s->{secret} && $sheet->{user} eq $me && $s->{admin};
   push @{ $s->{submitted} }, $right ? 'right' : 'wrong';
   if (!$right) { $sheet->{typed} = ''; return }
   if ($sheet->{action} eq 'allow') {
@@ -336,6 +345,10 @@ if ($tool eq 'click') { my $does = held(); press($does); answer({ status => 'ok'
 if ($tool eq 'set_value') {
   my $does = held();
   $s->{sheet}{user} = $args->{value} if $does eq 'user';
+  if ($does eq 'secure') {
+    $s->{wrong_press} = 1 if $args->{value} ne '';
+    $s->{sheet}{typed} = '' unless fault('stays_full');
+  }
   $s->{sheet}{typing} = $args->{value} if $does eq 'path';
   answer({ status => 'ok' });
 }
@@ -347,7 +360,12 @@ if ($tool eq 'type_text') {
     if fault('unfocused');
   answer({ code => 'typing_interrupted', dispatched => JSON::PP::true,
     message => "stopped inside '$args->{text}'" }, 1) if fault('interrupted');
-  $s->{sheet}{typed} = $said->{text};
+  # What was typed is kept as hex: a test may look for it in this file.
+  my $part = fault('incomplete');
+  my $text = $part ? substr($args->{text}, 0, 1) : $args->{text};
+  $s->{sheet}{typed} .= unpack 'H*', encode_utf8($text);
+  answer({ code => 'type_text_incomplete', dispatched => JSON::PP::true, partial => JSON::PP::true,
+    retry_from_character => 1 }, 1) if $part;
   answer({ status => 'ok', message => 'typed ' . length($args->{text}) . ' char(s)' });
 }
 if ($tool eq 'press_key') {

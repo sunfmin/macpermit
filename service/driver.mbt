@@ -44,6 +44,10 @@ priv suberror Broke {
 }
 
 ///|
+/// A password field holds a part of what was typed, or may.
+priv suberror Partial
+
+///|
 /// `code` where it reads as one: a driver's words are never carried on in
 /// its place, as they may hold what it was given.
 fn code_of(code : String) -> String {
@@ -226,29 +230,27 @@ async fn Driver::key_in_front(
 }
 
 ///|
-/// Types `secret` into the field `token`. The secret goes over the pipe to
+/// Types `part`, a piece of a secret, into the field `token`. It goes over the pipe to
 /// `cua-driver`'s stdin and its private socket, and nothing the driver
 /// answers is carried on but its code: its words count the letters.
-/// `NotSent` where it says that no key was sent.
+/// `NotSent` where it says that no key was sent, `Partial` where a part of
+/// it may be in the field.
 async fn Driver::type_secret(
   self : Driver,
   token : String,
-  secret : String,
+  part : String,
 ) -> Unit {
   ignore(
     self.call("type_text", {
       "element_token": Json::string(token),
-      "text": Json::string(secret),
+      "text": Json::string(part),
       "literal": Json::boolean(true),
     }),
   ) catch {
     NotSent(code~, ..) => raise NotSent(code~, message="")
+    Broke(code="type_text_incomplete", ..) => raise Partial
     Broke(code~, exit~, ..) => {
-      let code = if code == "" || code.contains(secret) || secret.contains(code) {
-        "exit \{exit}, with no code"
-      } else {
-        code
-      }
+      let code = if code == "" { "exit \{exit}, with no code" } else { code }
       raise Failed("Cua Driver failed to type into the password field: \{code}")
     }
     _ =>

@@ -22,6 +22,8 @@ priv struct Went {
   saw : Array[String]
   mut restart : Bool
   mut why : String
+  /// Whether another run would stop at the same.
+  mut by_hand : Bool
   /// What is still open on the page, which this run did not close.
   mut open : String
   /// Whether this run began it.
@@ -182,6 +184,12 @@ async fn Driver::page(
 }
 
 ///|
+/// Whether this run pressed nothing yet: what is asked then is another's.
+fn Went::untouched(self : Went) -> Bool {
+  !self.added && self.did.is_empty()
+}
+
+///|
 /// What an error of a look says.
 fn said(error : Error) -> String {
   match error {
@@ -191,6 +199,7 @@ fn said(error : Error) -> String {
       "Cua Driver's `\{tool}` failed, exit \{exit}\{if code == "" { "" } else { ": " + code }}"
     NotSent(code~, message~) => "Cua Driver refused: \{message} (\{code})"
     @page.Unreadable(why) => why
+    Partial => "Cua Driver typed only a part"
     error => error.to_string()
   }
 }
@@ -280,6 +289,7 @@ fn shown(sight : @settings.Sight) -> String {
       }
     GoTo(..) => "the file panel's Go to Folder"
     Blank => "a sheet still empty"
+    Unlock => "the question before any change of the page"
     Foreign => "a question this run does not know"
   }
 }
@@ -348,8 +358,6 @@ async fn Run::asked(
   action : @settings.Action,
   past : @settings.Done,
 ) -> @page.Page? {
-  // Looked for again: whose window it is counts here.
-  self.driver.found = None
   let page = self.driver.page(permission, self.names, self.app.path)
   if @settings.decide(permission, wanted, page.sight, past) is Give(asked) &&
     asked == action &&
@@ -361,11 +369,90 @@ async fn Run::asked(
 }
 
 ///|
+/// How many letters of a password are typed at a time: few enough that the
+/// driver has the time to send them all.
+const PIECE : Int32 = 4
+
+///|
+/// `secret` in pieces to type, in order.
+fn pieces(secret : String) -> Array[String] {
+  let letters = secret.to_array()
+  let pieces = []
+  for i = 0; i < letters.length(); i = i + PIECE {
+    let end = if i + PIECE < letters.length() {
+      i + PIECE
+    } else {
+      letters.length()
+    }
+    pieces.push(String::from_array(letters[i:end]))
+  }
+  pieces
+}
+
+///|
+/// Types `secret` into the question on `page`, piece by piece, each piece
+/// looked for in the field before the next. `Partial` where not all of it
+/// is there. False where the question is no longer that one. No count and
+/// no piece leaves this function.
+async fn Run::put(
+  self : Run,
+  look : async () -> @page.Page?,
+  page : @page.Page,
+  secret : String,
+) -> Bool {
+  let mut page = page
+  let mut sent = 0
+  let mut shows = false
+  for piece in pieces(secret) {
+    self.driver.type_secret(page.secure, piece) catch {
+      // Something of it is in the field already: that is not nothing sent.
+      NotSent(..) if sent > 0 => raise Partial
+      error => raise error
+    }
+    sent += piece.length()
+    // The field shows a letter a moment after it was typed.
+    for tries = 10; tries > 0; tries = tries - 1 {
+      guard look() is Some(now) else { return false }
+      page = now
+      if page.typed > 0 {
+        shows = true
+      }
+      if page.typed == sent || (tries < 8 && !shows) {
+        // Some fields show nothing of what they hold: the driver's word that
+        // it sent the piece stands there.
+        break
+      }
+      @async.sleep(self.host().limits.pause)
+    } nobreak {
+      raise Partial
+    }
+  }
+  true
+}
+
+///|
+/// Empties the password field of the question, and proves it: it showed
+/// letters before, and shows none after. False where it cannot be proved.
+async fn Run::empty(self : Run, look : async () -> @page.Page?) -> Bool {
+  guard look() is Some(page) && page.typed > 0 else { return false }
+  self.driver.fill(page.secure, "")
+  for tries = 10; tries > 0; tries = tries - 1 {
+    guard look() is Some(page) else { return false }
+    if page.typed == 0 {
+      return true
+    }
+    @async.sleep(self.host().limits.pause)
+  }
+  false
+}
+
+///|
 /// Gives the password to the question about `action`, once that has stood
 /// long enough to take keys. Every check is made again on the page as it is
 /// right before: the question may have changed while the owner's command
-/// ran. Tried once more only where the driver says that it sent nothing.
-/// False, and nothing given, where the question is no longer that one.
+/// ran. Tried once more only where nothing was sent, or where the field
+/// that took a part is proved empty again. False where the question is no
+/// longer that one.
 async fn Run::give(
   self : Run,
   permission : @settings.Permission,
@@ -380,12 +467,11 @@ async fn Run::give(
       None => true
     }
   }
+  let look = async fn() { self.asked(permission, wanted, action, past) }
   for tries = 2; ; tries = tries - 1 {
     try {
       @async.sleep(self.host().limits.settle)
-      guard self.asked(permission, wanted, action, past) is Some(page) else {
-        return false
-      }
+      guard look() is Some(page) else { return false }
       if !named(page) && page.user is Some((field, _)) {
         self.driver.fill(field, short)
       }
@@ -393,22 +479,43 @@ async fn Run::give(
       if self.driver.records() {
         raise Failed("Cua Driver began to record: the password was not given")
       }
-      guard self.asked(permission, wanted, action, past) is Some(now) else {
-        return false
-      }
+      // Looked for again: whose window it is counts here.
+      self.driver.found = None
+      guard look() is Some(now) else { return false }
       if !named(now) {
         raise Failed(
           "the question's user name could not be filled: the password was not given",
         )
       }
-      self.driver.type_secret(now.secure, secret)
-      return true
+      if now.typed > 0 && !self.empty(look) {
+        raise Failed(
+          "the password field held something and could not be emptied: the password was not given",
+        )
+      }
+      guard look() is Some(now) else { return false }
+      return self.put(look, now, secret)
     } catch {
       NotSent(..) if tries > 1 => ()
       NotSent(code~, ..) =>
         raise Failed(
           "Cua Driver would not type into the password field, no key was sent: \{code}",
         )
+      Partial => {
+        let empty = self.empty(look) catch {
+          NotSent(..) | Broke(..) => false
+          error => raise error
+        }
+        if !empty {
+          raise Failed(
+            "Cua Driver typed only a part of the password, and the field could not be proved empty: the question was not sent on",
+          )
+        }
+        if tries <= 1 {
+          raise Failed(
+            "Cua Driver typed only a part of the password, twice: the field was emptied, the question not sent on",
+          )
+        }
+      }
       error => raise error
     }
   }
@@ -449,6 +556,7 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
   let mut past = @settings.Done::none()
   let mut last : @settings.Sight? = None
   let mut since = start
+  let mut looks = 0
   let mut trouble = ""
   let mut pressed : (@settings.Control, Int64)? = None
   for ;; {
@@ -474,19 +582,31 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
     if last != Some(page.sight) {
       last = Some(page.sight)
       since = now
+      looks = 0
       went.saw.push("\{(now - start) / 1000} s: \{shown(page.sight)}")
     }
     if !(page.sight is (Bare(..) | Menu(..))) {
       went.coming = false
     }
+    looks += 1
     let step = @settings.decide(permission, wanted, page.sight, past)
     match step {
-      Finished => if now - since >= limits.settle.to_int64() { return }
+      Finished =>
+        // A sheet may still come: on a slow Mac the time alone is one look.
+        if now - since >= limits.settle.to_int64() && looks >= 5 {
+          return
+        }
       Halt =>
         // A sheet still being drawn says little: it is looked at again.
         if now - since >= limits.settle.to_int64() {
-          went.why = "something else is asked, and nothing was pressed: \{page.says}"
-          went.open = page.says
+          if page.sight is Unlock && !went.untouched() {
+            // This run's own press raised it: `settle` cancels it.
+            went.why = "macOS asks for the password before any change of this page, in a question that names neither the app nor what is done, so it was not given: \{page.says}"
+            went.by_hand = true
+          } else {
+            went.why = "something else is asked, and nothing was pressed: \{page.says}"
+            went.open = page.says
+          }
           return
         }
       Wait => {
@@ -609,7 +729,14 @@ async fn Run::settle(self : Run, went : Went) -> Unit noraise {
     if !(page.sight is Menu(..)) {
       went.coming = false
     }
-    let another = page.sight is (Panel(..) | GoTo(..)) && !went.added
+    if page.sight is Restart {
+      went.restart = true
+    }
+    let another = match page.sight {
+      Panel(..) | GoTo(..) => !went.added
+      Unlock => went.untouched()
+      _ => false
+    }
     if another || (halted && !(page.sight is Foreign)) {
       break
     }

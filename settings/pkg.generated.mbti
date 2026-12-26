@@ -84,6 +84,7 @@ pub(all) enum Sight {
   Restart
   Panel(ready~ : Bool)
   GoTo(filled~ : Bool)
+  Unlock
   Blank
   Foreign
 }

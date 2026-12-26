@@ -56,6 +56,10 @@ pub(all) enum Sight {
   Panel(ready~ : Bool)
   /// The file panel's "Go to folder". `filled`: it holds the app's path.
   GoTo(filled~ : Bool)
+  /// The question before any change of the page, for Touch ID or a password.
+  /// It names neither an app nor an action, so the password does not go to
+  /// it.
+  Unlock
   /// A sheet that says nothing yet.
   Blank
   /// Anything else that asks something.
@@ -446,6 +450,8 @@ pub fn decide(
     match (sight, result) {
       (Foreign, Halt) => true
       (Foreign, _) => false
+      (Unlock, Halt) => true
+      (Unlock, _) => false
       (_, Give(Allow)) => past.allow > 0 && past.gave_allow == 0
       (_, Give(Remove)) => past.remove > 0 && past.gave_remove == 0
       (_, Press(AllowOverride)) =>
@@ -473,6 +479,7 @@ pub fn decide(
 } {
   match sight {
     Foreign => Halt
+    Unlock => Halt
     Blank => Wait
     Restart => if past.later < 2 { Press(Later) } else { Wait }
     Question(action~, touch~) => on_question(action, touch, past)

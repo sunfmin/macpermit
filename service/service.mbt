@@ -250,6 +250,7 @@ async fn Driver::change(
       restart: false,
       why: "",
       open: "",
+      by_hand: false,
       begun: false,
       added: false,
       coming: false,
@@ -460,7 +461,9 @@ fn change_of(
     }
   } else {
     let again = "run `\{@core.binary} \{command} \{app.bundle_id} \{flag}` again: it goes on from what the page shows"
-    if went.open == "" {
+    if went.by_hand {
+      "a second run stops at the same: its owner makes this change in System Settings by hand"
+    } else if went.open == "" {
       again
     } else {
       "answer or cancel what is open in System Settings, then \{again}"

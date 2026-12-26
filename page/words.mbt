@@ -29,6 +29,9 @@ priv struct Words {
   /// that follows it. macOS puts "System Settings is trying to" before.
   ask_allow : (String, String)
   ask_remove : (String, String)
+  /// The question before any change of the page, by the right
+  /// `system.preferences`.
+  unlock : String
   quit_first : FixedArray[(String, String)]
 }
 
@@ -57,6 +60,7 @@ fn Lang::words(self : Lang) -> Words {
           "allow “", "” to override system protections so it can control your Mac and apps",
         ),
         ask_remove: ("remove “", "” from System & App Protection Override"),
+        unlock: "Privacy & Security is trying to modify your system settings",
         quit_first: [
           (
             "“", "” may not be able to record the contents of your screen until it is quit.",
@@ -84,6 +88,7 @@ fn Lang::words(self : Lang) -> Words {
         use_password: "使用密码…",
         ask_allow: ("允许“", "”覆盖系统保护以控制Mac和App"),
         ask_remove: ("从“系统与App保护覆盖”移除“", "”"),
+        unlock: "“隐私与安全性”正在尝试修改你的系统设置",
         quit_first: [
           ("“", "”将无法录制屏幕内容，直至退出。"),
           ("“", "”将可录制屏幕内容，直至退出。"),

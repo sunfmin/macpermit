@@ -10,6 +10,9 @@ priv struct Node {
   id : String
   text : String
   value : String
+  /// How many letters a password field shows as typed; 0 for anything else.
+  /// Kept to check the typing, and never told.
+  typed : Int32
   enabled : Bool
   selected : Bool
   /// What the driver presses it by; empty for a text.
@@ -88,6 +91,11 @@ pub fn Tree::read(json : Json) -> Tree raise Unreadable {
         ""
       } else {
         value
+      },
+      typed: if secure {
+        value.length()
+      } else {
+        0
       },
       enabled: !(node.get("enabled") is Some(False)),
       selected: node.get("selected") is Some(True),

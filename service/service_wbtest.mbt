@@ -77,6 +77,26 @@ async fn Mac::clean(self : Mac, answer : @core.Answer) -> Unit {
 }
 
 ///|
+/// What `run` answers when it is cancelled, as a signal does, once `ready`.
+async fn cut(
+  run : async () -> @core.Answer,
+  ready : async () -> Bool,
+) -> @core.Answer {
+  let mut answer : @core.Answer? = None
+  @async.with_task_group(group => {
+    let task = group.spawn(allow_failure=true, () => answer = Some(run()))
+    @async.with_timeout(60000, () => {
+      while !ready() {
+        @async.sleep(20)
+      }
+    })
+    task.cancel()
+  })
+  guard answer is Some(answer) else { fail("it answered nothing") }
+  answer
+}
+
+///|
 /// What became of the first permission of an answer.
 fn change(answer : @core.Answer) -> @core.Change raise {
   guard answer is Changed(permissions~, ..) && permissions.length() > 0 else {
@@ -237,12 +257,9 @@ async test "a run ended while its file panel is still to come closes it" {
       ..mac.host,
       limits: { ..mac.host.limits, settle: 60000, step: 60000, },
     }
-    let mut answer : @core.Answer? = None
-    @async.with_timeout_opt(3000, () => {
-      answer = Some({ ..mac, host, }.on(screen_recording=true))
+    let answer = cut(() => { ..mac, host, }.on(screen_recording=true), () => {
+      mac.mac.times(tool="click") > 0
     })
-    |> ignore
-    guard! answer is Some(answer)
     assert_eq(change(answer).why, "a signal ended the run")
     let state = mac.mac.state()
     assert_eq((state["sheet"], state["admin"]), (Json::null(), 0))
@@ -353,12 +370,88 @@ async test "a question about anything else stops the run, nothing pressed" {
 }
 
 ///|
+/// How many pieces the stand-in's password is typed in.
+let in_pieces : Int32 = pieces(@mac.SECRET).length()
+
+///|
+async test "a password typed in part is emptied and typed anew, or the question cancelled" {
+  let twice = "Cua Driver typed only a part of the password, twice: the field was emptied, the question not sent on"
+  let unproved = "Cua Driver typed only a part of the password, and the field could not be proved empty: the question was not sent on"
+  let cases : Array[(Map[String, Json], String, Json)] = [
+    ({ "faults": { "incomplete": 1 } }, "", ["right"]),
+    ({ "faults": { "incomplete": 2 } }, twice, Json::null()),
+    (
+      { "faults": { "incomplete": 1, "stays_full": -1 } },
+      unproved,
+      Json::null(),
+    ),
+    (
+      { "faults": { "incomplete": 1 }, "shows_nothing": 1 },
+      unproved,
+      Json::null(),
+    ),
+    ({ "shows_nothing": 1 }, "", ["right"]),
+  ]
+  for one in cases {
+    on_a_mac(one.0, mac => {
+      let answer = mac.on(accessibility=true)
+      assert_eq(change(answer).why, one.1)
+      let state = mac.mac.state()
+      assert_eq(state.get("submitted").unwrap_or(Json::null()), one.2)
+      assert_eq((state["sheet"], state["admin"]), (Json::null(), 0))
+      mac.clean(answer)
+    })
+  }
+}
+
+///|
+async test "the question before any change is known on both pages, not answered, and cancelled" {
+  for chinese in [false, true] {
+    for accessibility in [false, true] {
+      on_a_mac(
+        { "faults": { "unlock": 1 }, "lang": if chinese { "zh" } else { "en" } },
+        mac => {
+          let answer = mac.on(accessibility~, screen_recording=!accessibility)
+          let one = change(answer)
+          assert_true(
+            one.why.has_prefix(
+              "macOS asks for the password before any change of this page",
+            ),
+          )
+          assert_true(one.left.contains("by hand"))
+          assert_eq((one.after, answer.exit_code().get()), ("absent", 40))
+          assert_eq(mac.mac.state()["sheet"], Json::null())
+          assert_eq(mac.mac.times(tool="type_text"), 0)
+          // Nothing is left in the way of the next command.
+          assert_eq(
+            answer_code(
+              mac.off(accessibility~, screen_recording=!accessibility),
+            ),
+            0,
+          )
+          mac.clean(answer)
+        },
+      )
+    }
+  }
+  on_a_mac({ "page": "scr", "sheet": { "kind": "unlock" } }, mac => {
+    assert_eq(refusal(mac.on(screen_recording=true)), "busy")
+    assert_eq(mac.mac.times(tool="click"), 0)
+  })
+}
+
+///|
+fn answer_code(answer : @core.Answer) -> Int32 {
+  answer.exit_code().get()
+}
+
+///|
 async test "a driver that typed nothing is asked once more, one that broke off is not" {
   let refused = "Cua Driver would not type into the password field, no key was sent: target_focus_unconfirmed"
   let broke = "Cua Driver failed to type into the password field: typing_interrupted"
   for
     one in [
-      ("unfocused", 1, "", 2),
+      ("unfocused", 1, "", in_pieces + 1),
       ("unfocused", 2, refused, 2),
       ("interrupted", 1, broke, 1),
     ] {
@@ -427,7 +520,7 @@ async test "a refused password is given once, and the question cancelled" {
     let answer = mac.on(accessibility=true)
     let one = change(answer)
     assert_eq(one.why, "the password was not accepted, and is not tried again")
-    assert_eq(mac.mac.times(tool="type_text"), 1)
+    assert_eq(mac.mac.times(tool="type_text"), pieces("Orchard-8").length())
     let state = mac.mac.state()
     assert_eq(state["submitted"], ["wrong"])
     assert_eq((state["sheet"], state["admin"]), (Json::null(), 0))
@@ -491,22 +584,9 @@ async test "no admin right: nothing is pressed" {
 async test "a run that is ended midway answers, and gives the right back" {
   on_a_mac({ "faults": { "foreign": 1 } }, mac => {
     let host = { ..mac.host, limits: { ..mac.host.limits, settle: 60000, }, }
-    let mut answer : @core.Answer? = None
-    @async.with_timeout_opt(6000, () => {
-      answer = Some(
-        handle(
-          On(
-            app=mac.mac.app(),
-            accessibility=true,
-            screen_recording=false,
-            dry_run=false,
-          ),
-          host~,
-        ),
-      )
+    let answer = cut(() => { ..mac, host, }.on(accessibility=true), () => {
+      mac.mac.state().get("sheet") is Some(Object({ "kind": "foreign", .. }))
     })
-    |> ignore
-    guard! answer is Some(answer)
     assert_eq(change(answer).why, "a signal ended the run")
     assert_eq(change(answer).after, "absent")
     assert_eq(mac.mac.state()["admin"], 0)

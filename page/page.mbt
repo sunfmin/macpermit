@@ -25,6 +25,8 @@ pub struct Page {
   /// The user name field of a password question and what it holds.
   user : (String, String)?
   secure : String
+  /// How many letters its password field shows; never told.
+  typed : Int32
   /// The window the thing in front is, where it is one of its own beside the
   /// page's (the file panel); else 0.
   window : Int32
@@ -160,6 +162,7 @@ priv struct Front {
   leave : String
   user : (String, String)?
   secure : String
+  typed : Int32
 }
 
 ///|
@@ -170,8 +173,9 @@ fn Front::new(
   controls~ : Array[(@settings.Control, String)] = [],
   user? : (String, String),
   secure~ : String = "",
+  typed~ : Int32 = 0,
 ) -> Front {
-  { sight, says, controls, leave, user, secure, }
+  { sight, says, controls, leave, user, secure, typed, }
 }
 
 ///|
@@ -212,6 +216,9 @@ fn sheet(
     .iter()
     .find_first(node => node.subrole == "AXSecureTextField")
   let touch = button(nodes, node => node.text == words.use_password)
+  if texts.iter().any(node => node.text.contains(words.unlock)) {
+    return Front::new(Unlock, says, cancel)
+  }
   if secure is Some(_) || touch != "" {
     let ask = around => texts.iter().any(node => asks(node.text, around, names))
     let action : @settings.Action = match
@@ -231,6 +238,7 @@ fn sheet(
       controls=[(UsePassword, touch)],
       user?,
       secure=secure.map_or("", node => node.token),
+      typed=secure.map_or(0, node => node.typed),
     )
   }
   if one(words.choose) {
@@ -358,20 +366,21 @@ pub fn Page::read(
     leave: front.leave,
     user: front.user,
     secure: front.secure,
+    typed: front.typed,
     window: 0,
   }
 }
 
 ///|
 /// Which of several sheets counts, one over the other: one that is not
-/// known before all, then a question, then the one the driver lists last,
+/// known before all, then a question for a password, then the one the driver lists last,
 /// which stands in front.
 fn front_of(sheets : Array[Front]) -> Front? {
   let first = kind => sheets.iter().find_first(kind)
   match first(front => front.sight is Foreign) {
     Some(front) => Some(front)
     None =>
-      match first(front => front.sight is Question(..)) {
+      match first(front => front.sight is (Unlock | Question(..))) {
         Some(front) => Some(front)
         None => sheets.last()
       }

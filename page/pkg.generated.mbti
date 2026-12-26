@@ -40,6 +40,7 @@ pub struct Page {
   leave : String
   user : (String, String)?
   secure : String
+  typed : Int32
   window : Int32
   // private fields
 }

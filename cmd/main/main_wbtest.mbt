@@ -109,7 +109,7 @@ async test "on, run for real: the password shows in no process, answer or log" {
         ..
       }
     let state = @fs.read_text("\{mac.dir}/state.json")
-    assert_true(state.contains("\"text\":\"right\""))
+    assert_eq(mac.state()["submitted"], ["right"])
     assert_false((state + out).contains("Orchard"))
     assert_false(state.contains("leaked"))
   })

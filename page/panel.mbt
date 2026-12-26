@@ -33,7 +33,7 @@ pub fn Page::under(
   names : FixedArray[String],
   path : String,
 ) -> Page {
-  if panels.is_empty() || self.sight is (Foreign | Question(..)) {
+  if panels.is_empty() || self.sight is (Foreign | Unlock | Question(..)) {
     return self
   }
   let (window, front) = match
@@ -49,6 +49,7 @@ pub fn Page::under(
     leave: front.leave,
     user: None,
     secure: "",
+    typed: 0,
     window,
   }
 }
