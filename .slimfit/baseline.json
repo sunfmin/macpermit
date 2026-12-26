@@ -12,6 +12,16 @@
   },
   "loosened": [],
   "kept": [],
+  "kept_files": [
+    {
+      "suite": "moonbit",
+      "file": "service/change.mbt",
+      "prod_lines": 667,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "part of the package service, whose interface is `handle` and its `Host`: how the page is looked at again, pressed and typed into, a password given once, and a run settled all sit behind it, and the tests run it through `handle` (two take the number of typed pieces from `pieces`). Which step comes next is not here but proved in settings. Its functions share one `Run` and are private; splitting the file would move them, not hide more"
+    }
+  ],
   "kept_spans": [
     {
       "suite": "moonbit",
