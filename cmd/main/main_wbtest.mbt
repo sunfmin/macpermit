@@ -271,6 +271,38 @@ async test "a command given an argument it does not take is refused: its own --h
 }
 
 ///|
+test "argv is the command it names with what it was given; anything else is refused, with where its help is" {
+  let manual = manual()
+  guard! manual.parse(["--json", "on", "/A.app", "--screen-recording"])
+    is Run(On, args)
+  assert_eq(value(args, "app"), "/A.app")
+  assert_true(args.flags.get("screen-recording") is Some(true))
+  assert_false(args.flags.get("accessibility") is Some(true))
+  // After `--` nothing is a flag, nor asks for help or JSON.
+  guard! manual.parse(["status", "--", "--help"]) is Run(Status, args)
+  assert_eq(value(args, "app"), "--help")
+  for
+    one in [
+      (["nosuch"], "macpermit"),
+      (["on"], "macpermit on"),
+      (["off", "/A.app", "--bogus"], "macpermit off"),
+      (["status", "/A.app", "/B.app"], "macpermit status"),
+    ] {
+    guard! manual.parse(one.0) is Refused(why)
+    assert_true(why.has_suffix("; run `\{one.1} --help`"), msg=why)
+  }
+  guard! manual.parse(["on", "--help"]) is Answer(page)
+  assert_eq(page, manual.command_help("on"))
+  guard! manual.parse(["-h"]) is Answer(page)
+  assert_eq(page, manual.index())
+  // A refused argv is answered in JSON too, where it asks for it.
+  assert_true(manual.json(["on", "/A.app", "--json"]))
+  assert_true(manual.json(["nosuch", "--json"]))
+  assert_false(manual.json(["on", "/A.app"]))
+  assert_false(manual.json(["nosuch", "--", "--json"]))
+}
+
+///|
 test "the manual is whole" {
   @help.check(manual())
 }
