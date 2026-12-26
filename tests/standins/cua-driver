@@ -134,6 +134,15 @@ sub draw_panel {
   draw_go($in) if $sheet->{go};
 }
 
+sub password_fields {
+  my ($in) = @_;
+  my $sheet = $s->{sheet};
+  el($in, 'AXTextField', 'user', value => $sheet->{user});
+  el($in, 'AXTextField', 'secure', subrole => 'AXSecureTextField',
+    # One dot a letter, as the real one shows; or nothing at all.
+    ($s->{shows_nothing} || !$sheet->{typed} ? () : (value => '•' x length decode_utf8(pack 'H*', $sheet->{typed}))));
+}
+
 sub draw {
   my $window = el(-1, 'AXWindow', undef, automation_id => 'Main', label => $w->{$page});
   if ($page eq 'acc') {
@@ -179,7 +188,9 @@ sub draw {
   } elsif ($kind eq 'unlock') {
     # Asked for any change of the page: it names neither app nor action.
     seen($in, $w->{unlock});
-    button($in, $w->{use}, 'never');
+    # A run that may not answer it presses nothing of it but Cancel.
+    if ($sheet->{touch}) { button($in, $w->{use}, $s->{may_unlock} ? 'use' : 'never') }
+    else { password_fields($in) }
     button($in, $w->{cancel}, 'cancel');
   } elsif ($kind eq 'choose') {
     seen($in, sprintf $w->{choose}, $name);
@@ -196,10 +207,7 @@ sub draw {
     if ($sheet->{touch}) {
       button($in, $w->{use}, 'use');
     } else {
-      el($in, 'AXTextField', 'user', value => $sheet->{user});
-      el($in, 'AXTextField', 'secure', subrole => 'AXSecureTextField', 
-        # One dot a letter, as the real one shows; or nothing at all.
-        ($s->{shows_nothing} || !$sheet->{typed} ? () : (value => '•' x length decode_utf8(pack 'H*', $sheet->{typed}))));
+      password_fields($in);
     }
     button($in, $w->{cancel}, 'cancel');
   } elsif ($kind eq 'quit') {
@@ -224,7 +232,7 @@ sub press {
   my ($does) = @_;
   my $sheet = $s->{sheet};
   my $panel = $sheet && $sheet->{kind} eq 'panel';
-  if ($does =~ /^(?:add|panel)$/ && fault('unlock')) { $s->{menu} = 0; $s->{sheet} = { kind => 'unlock', late => 1 } }
+  if ($does =~ /^(?:add|panel)$/ && fault('unlock')) { $s->{menu} = 0; $s->{sheet} = { kind => 'unlock', late => 1, touch => 1, user => '' } }
   elsif ($does eq 'add') { $s->{menu} = 1 unless fault('lost_add') }
   elsif ($does eq 'close') { $s->{menu} = 0 }
   elsif ($does =~ /^recent (\d+)$/) {
@@ -273,6 +281,11 @@ sub submit {
   my $right = sha256_hex(pack 'H*', $sheet->{typed} // '') eq $s->{secret} && $sheet->{user} eq $me && $s->{admin};
   push @{ $s->{submitted} }, $right ? 'right' : 'wrong';
   if (!$right) { $sheet->{typed} = ''; return }
+  # Once it is answered, what `Add` was to open comes by itself, or not.
+  if ($sheet->{kind} eq 'unlock') {
+    $s->{sheet} = fault('add_forgotten') ? undef : { kind => 'panel', late => 2 };
+    return;
+  }
   if ($sheet->{action} eq 'allow') {
     push @{ $s->{acc} }, { name => $sheet->{name}, detail => $w->{full} };
   } else {
@@ -371,6 +384,13 @@ if ($tool eq 'type_text') {
 if ($tool eq 'press_key') {
   my $front = ($args->{delivery_mode} // '') eq 'foreground';
   my $does = held();
+  # Another app takes the front: before the key landed, or after.
+  my $lost = { code => 'delivery_failed', hint => 'The input may have partly landed. Read the window before repeating anything.',
+    message => 'press_key delivery failed: input interrupted: focus moved away from the guarded window' };
+  my $of = $args->{key} eq 'g' ? 'go' : $does eq 'secure' ? 'submit' : 'enter';
+  answer($lost, 1) if fault("front_lost_$of");
+  my $after = fault("front_lost_after_$of");
+  my $words_only = fault("front_kept_$of");
   if ($args->{key} eq 'g') {
     # Heard only by the panel's own field, with the panel in front.
     if ($front && $does eq 'search' && !$s->{deaf_panel} && "@{ $args->{modifiers} // [] }" eq 'cmd shift') {
@@ -382,6 +402,12 @@ if ($tool eq 'press_key') {
   elsif ($does eq 'path' && $front) {
     $s->{sheet}{go} = 0;
     $s->{sheet}{path} = $s->{sheet}{typing} if -d $s->{sheet}{typing};
+  }
+  answer($lost, 1) if $after;
+  if ($words_only) {
+    keep();
+    print "input may have been sent, but restoring focus failed: WindowServer did not confirm the prior foreground window\n";
+    exit 1;
   }
   answer({ status => 'ok' });
 }

@@ -250,7 +250,7 @@ async fn Driver::change(
       restart: false,
       why: "",
       open: "",
-      by_hand: false,
+      by_hand: "",
       begun: false,
       added: false,
       coming: false,
@@ -261,13 +261,14 @@ async fn Driver::change(
     TurnOff => Off
   }
   if dry_run {
+    let answers = host.risks() && host.password_command() is Ok(_)
     let plan = wents.map(went => {
       (
         {
           permission: @core.permission_name(went.permission),
           now: @core.state_name(went.before),
           wanted: @core.state_name(end),
-          steps: @core.steps(went.permission, wanted, went.before),
+          steps: @core.steps(went.permission, wanted, went.before, answers~),
           allows: allowed(wanted, went.permission),
         } : @core.Plan)
     })
@@ -357,7 +358,12 @@ async fn Driver::carry_out(
       "run this as an administrator, or install SAP's Privileges.app",
     )
   }
-  let run = { driver: self, app, names, }
+  let run = {
+    driver: self,
+    app,
+    names,
+    may_any: host.risks() && host.password_command() is Ok(_),
+  }
   let what = missing
     .map(went => {
       match went.permission {
@@ -461,14 +467,8 @@ fn change_of(
     }
   } else {
     let again = "run `\{@core.binary} \{command} \{app.bundle_id} \{flag}` again: it goes on from what the page shows"
-    if went.by_hand {
-      match went.permission {
-        // Only a new entry raises it: the switch of one in the list does not.
-        ScreenRecording if went.before is Absent =>
-          "a second run stops at the same. This tool turns Screen Recording on for an app already in the list; \{app.name} is not in it. A person adds it by hand: \{@core.adding_by_hand}, choose \{app.path}. In the list, `\{@core.binary} on \{app.bundle_id} --screen-recording` turns its switch"
-        _ =>
-          "a second run stops at the same: a person makes this change in System Settings by hand"
-      }
+    if went.by_hand != "" {
+      went.by_hand
     } else if went.open == "" {
       again
     } else {

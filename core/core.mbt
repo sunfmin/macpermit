@@ -74,7 +74,7 @@ pub impl @help.Table for Refusal with fn help(self) {
     TwoEntries =>
       "The page lists two entries with the app's name, and nothing on it tells them apart."
     NoPassword =>
-      "The change makes System Settings ask for the owner's password, and no command that prints it is configured."
+      "The change makes System Settings ask for a password, and no command that prints it is configured."
     NoAdmin =>
       "The user is no administrator, and Privileges.app is not here to make them one."
     Recording =>
@@ -379,11 +379,13 @@ pub let adding_by_hand : String = "System Settings, Privacy & Security, Screen &
 
 ///|
 /// What a run would do to bring `permission` from `state` to `wanted`: none
-/// where it is so.
+/// where it is so. `answers`: the password may go to a question that names
+/// nothing.
 pub fn steps(
   permission : @settings.Permission,
   wanted : @settings.Goal,
   state : @settings.State,
+  answers~ : Bool = false,
 ) -> FixedArray[String] {
   if @settings.satisfied(permission, wanted, state) {
     return []
@@ -391,6 +393,10 @@ pub fn steps(
   let remove = "remove its entry (System Settings asks for the password)"
   let add = "add it with full control (System Settings asks for the password)"
   match (permission, wanted, state) {
+    (ScreenRecording, _, Absent) if answers =>
+      [
+        "add it to the list of screen and audio: where macOS asks for the password first, it is given, though that question names no app and may be about another program's change of the page",
+      ]
     (ScreenRecording, _, Absent) =>
       [
         "add it to the list of screen and audio: where macOS asks for the password first, this stops, as that question names no app, and a person adds it by hand (\{adding_by_hand}, choose the app)",

@@ -28,6 +28,9 @@ priv struct Window {
   id : Int32
   app : String
   title : String
+  /// Its place in the stack: the highest is in front.
+  z : Int32
+  layer : Int32
 }
 
 ///|
@@ -41,6 +44,20 @@ priv suberror NotSent {
 /// where it gave none.
 priv suberror Broke {
   Broke(tool~ : String, code~ : String, exit~ : Int32)
+}
+
+///|
+/// Another app took the front while a key was sent: the key may have landed,
+/// or a part of it. The page is looked at before anything is sent again.
+priv suberror Unsure {
+  Unsure(String)
+}
+
+///|
+/// The codes that say so: the driver's own, and this tool's name for the
+/// answer it gives in words alone.
+fn is_unsure(code : String) -> Bool {
+  code is ("delivery_failed" | "focus_not_restored")
 }
 
 ///|
@@ -108,8 +125,12 @@ async fn Driver::call(
     fed=Json::object(args).stringify(),
   )
   let answer = @json.parse(ran.out) catch {
-    _ =>
+    _ => {
+      if ran.code != 0 && (ran.out + ran.err).contains("restoring focus failed") {
+        raise Broke(tool~, code="focus_not_restored", exit=ran.code)
+      }
       raise Failed("Cua Driver's `\{tool}` answered no JSON, exit \{ran.code}")
+    }
   }
   guard answer is Object(fields) else {
     raise Broke(tool~, code="", exit=ran.code)
@@ -154,6 +175,8 @@ async fn Driver::windows(self : Driver, pid? : Int32) -> Array[Window] {
     id: whole(window.get("window_id")),
     app: text(window.get("app_name")),
     title: text(window.get("title")),
+    z: whole(window.get("z_index")),
+    layer: whole(window.get("layer")),
   })
 }
 
@@ -197,13 +220,50 @@ async fn Driver::fill(self : Driver, token : String, value : String) -> Unit {
 }
 
 ///|
+/// Sends a key; `Unsure` where it may have landed or not.
+async fn Driver::key(self : Driver, args : Map[String, Json]) -> Unit {
+  ignore(self.call("press_key", args)) catch {
+    Broke(code~, ..) if is_unsure(code) => raise Unsure(code)
+    error => raise error
+  }
+}
+
+///|
 /// Sends Return to the field `token`, in the background.
 async fn Driver::enter(self : Driver, token : String) -> Unit {
-  self.call("press_key", {
+  self.key({
     "element_token": Json::string(token),
     "key": Json::string("return"),
   })
-  |> ignore
+}
+
+///|
+/// Waits until the same window has stood in front for a moment, or a limit
+/// passes: an app that just took the front may take it again.
+async fn Driver::calm(self : Driver) -> Unit {
+  let limits = self.host.limits
+  let front = async fn() -> Int32 {
+    let mut top : Window? = None
+    for window in self.windows() {
+      if window.layer == 0 &&
+        (top is None || (top is Some(high) && window.z > high.z)) {
+        top = Some(window)
+      }
+    }
+    top.map_or(0, window => window.id)
+  }
+  let start = @async.now()
+  let mut before = front()
+  let mut since = start
+  while @async.now() - since < limits.settle.to_int64() &&
+        @async.now() - start < (limits.step / 3).to_int64() {
+    @async.sleep(limits.pause)
+    let now = front()
+    if now != before {
+      before = now
+      since = @async.now()
+    }
+  }
 }
 
 ///|
@@ -226,7 +286,7 @@ async fn Driver::key_in_front(
   if !modifiers.is_empty() {
     args["modifiers"] = Json::array(modifiers.map(key => Json::string(key)))
   }
-  self.call("press_key", args) |> ignore
+  self.key(args)
 }
 
 ///|
@@ -248,7 +308,8 @@ async fn Driver::type_secret(
     }),
   ) catch {
     NotSent(code~, ..) => raise NotSent(code~, message="")
-    Broke(code="type_text_incomplete", ..) => raise Partial
+    Broke(code~, ..) if code == "type_text_incomplete" || is_unsure(code) =>
+      raise Partial
     Broke(code~, exit~, ..) => {
       let code = if code == "" { "exit \{exit}, with no code" } else { code }
       raise Failed("Cua Driver failed to type into the password field: \{code}")

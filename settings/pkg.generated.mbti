@@ -17,6 +17,7 @@ pub fn satisfied(Permission, Goal, State) -> Bool
 pub(all) enum Action {
   Allow
   Remove
+  AnyChange
 }
 
 #derive(Eq, @debug.Debug)
@@ -57,9 +58,11 @@ pub(all) struct Done {
   open_file : Int32
   gave_allow : Int32
   gave_remove : Int32
+  gave_any : Int32
+  may_any : Bool
 }
 pub fn Done::gave(Self, Action) -> Self
-pub fn Done::none() -> Self
+pub fn Done::none(may_any? : Bool) -> Self
 pub fn Done::pressed(Self, Control) -> Self
 
 #derive(Eq, @debug.Debug)
@@ -84,7 +87,7 @@ pub(all) enum Sight {
   Restart
   Panel(ready~ : Bool)
   GoTo(filled~ : Bool)
-  Unlock
+  Unlock(touch~ : Bool)
   Blank
   Foreign
 }

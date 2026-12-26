@@ -216,8 +216,23 @@ fn sheet(
     .iter()
     .find_first(node => node.subrole == "AXSecureTextField")
   let touch = button(nodes, node => node.text == words.use_password)
+  let question = sight => {
+    let user = nodes
+      .iter()
+      .find_first(node => node.role == "AXTextField" && node.subrole == "")
+      .map(node => (node.token, node.value))
+    Front::new(
+      sight,
+      says,
+      cancel,
+      controls=[(UsePassword, touch)],
+      user?,
+      secure=secure.map_or("", node => node.token),
+      typed=secure.map_or(0, node => node.typed),
+    )
+  }
   if texts.iter().any(node => node.text.contains(words.unlock)) {
-    return Front::new(Unlock, says, cancel)
+    return question(Unlock(touch=secure is None))
   }
   if secure is Some(_) || touch != "" {
     let ask = around => texts.iter().any(node => asks(node.text, around, names))
@@ -227,19 +242,7 @@ fn sheet(
       (false, true) => Remove
       _ => return Front::new(Foreign, says, "")
     }
-    let user = nodes
-      .iter()
-      .find_first(node => node.role == "AXTextField" && node.subrole == "")
-      .map(node => (node.token, node.value))
-    return Front::new(
-      Question(action~, touch=secure is None),
-      says,
-      cancel,
-      controls=[(UsePassword, touch)],
-      user?,
-      secure=secure.map_or("", node => node.token),
-      typed=secure.map_or(0, node => node.typed),
-    )
+    return question(Question(action~, touch=secure is None))
   }
   if one(words.choose) {
     return Front::new(Choose, says, cancel, controls=[
@@ -380,7 +383,7 @@ fn front_of(sheets : Array[Front]) -> Front? {
   match first(front => front.sight is Foreign) {
     Some(front) => Some(front)
     None =>
-      match first(front => front.sight is (Unlock | Question(..))) {
+      match first(front => front.sight is (Unlock(..) | Question(..))) {
         Some(front) => Some(front)
         None => sheets.last()
       }

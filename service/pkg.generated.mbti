@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub const RISK : String = "password_may_approve_an_unnamed_change"
+
 pub async fn handle(@core.Request, host? : Host) -> @core.Answer
 
 // Errors

@@ -1,6 +1,6 @@
 ///|
 fn password_fix(host : Host) -> String {
-  "let the owner write the command that prints it to `\{host.config}`, a file only they may write (chmod 600), such as {\"password_command\": [\"optokens\", \"get\", \"<item>\", \"--field\", \"Password\"]}"
+  "a person makes the change in System Settings and enters it there; or name the command that prints it in `\{host.config}`, a file only you may write (chmod 600): {\"password_command\": [\"/path/to/a/program\", \"its-argument\"]}"
 }
 
 ///|

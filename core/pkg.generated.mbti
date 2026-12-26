@@ -23,7 +23,7 @@ pub fn permission_name(@settings.Permission) -> String
 
 pub fn state_name(@settings.State) -> String
 
-pub fn steps(@settings.Permission, @settings.Goal, @settings.State) -> FixedArray[String]
+pub fn steps(@settings.Permission, @settings.Goal, @settings.State, answers? : Bool) -> FixedArray[String]
 
 pub fn taking_back(String, Array[(@settings.Permission, @settings.State, @settings.State)]) -> TakingBack
 

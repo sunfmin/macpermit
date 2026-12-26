@@ -4,6 +4,30 @@ priv struct Run {
   driver : Driver
   app : @core.App
   names : FixedArray[String]
+  /// Whether the password may go to a question that names neither the app
+  /// nor what is done: its user chose so, and named where it comes from.
+  may_any : Bool
+}
+
+///|
+/// What a person does, once the question that names nothing stopped the run.
+async fn Run::by_hand(self : Run, went : Went) -> String {
+  let app = self.app
+  guard went.permission is ScreenRecording && went.before is Absent else {
+    // Only a new entry raises it: the switch of one in the list does not.
+    return "a second run stops at the same: a person makes this change in System Settings by hand"
+  }
+  let choice = if self.may_any {
+    ""
+  } else {
+    let source = if self.host().password_command() is Err(why) {
+      "; it needs a password command too, and \{why}"
+    } else {
+      ""
+    }
+    ". Or let the password go to that question, by \"\{RISK}\": true in `\{self.host().config}`: it may then approve another program's change of that page, made in the same moment\{source}"
+  }
+  "a second run stops at the same. Without the password this tool turns Screen Recording on for an app already in the list; \{app.name} is not in it. A person adds it by hand: \{@core.adding_by_hand}, choose \{app.path}. In the list, `\{@core.binary} on \{app.bundle_id} --screen-recording` turns its switch\{choice}"
 }
 
 ///|
@@ -22,8 +46,8 @@ priv struct Went {
   saw : Array[String]
   mut restart : Bool
   mut why : String
-  /// Whether another run would stop at the same.
-  mut by_hand : Bool
+  /// What a person does, where another run would stop at the same.
+  mut by_hand : String
   /// What is still open on the page, which this run did not close.
   mut open : String
   /// Whether this run began it.
@@ -200,6 +224,8 @@ fn said(error : Error) -> String {
     NotSent(code~, message~) => "Cua Driver refused: \{message} (\{code})"
     @page.Unreadable(why) => why
     Partial => "Cua Driver typed only a part"
+    Unsure(code) =>
+      "another app took the front while Cua Driver sent a key, twice: \{code}"
     error => error.to_string()
   }
 }
@@ -289,7 +315,8 @@ fn shown(sight : @settings.Sight) -> String {
       }
     GoTo(..) => "the file panel's Go to Folder"
     Blank => "a sheet still empty"
-    Unlock => "the question before any change of the page"
+    Unlock(touch~) =>
+      "the question before any change of the page, by \{if touch { "Touch ID" } else { "password" }}"
     Foreign => "a question this run does not know"
   }
 }
@@ -529,12 +556,27 @@ async fn Run::submit(
   permission : @settings.Permission,
   action : @settings.Action,
 ) -> Unit {
+  let mut unsure = false
   for tries = 5; ; tries = tries - 1 {
     let page = self.driver.page(permission, self.names, self.app.path)
-    guard page.sight is Question(action=asked, touch=false) && asked == action else {
+    let asked : @settings.Action = match page.sight {
+      Question(action~, touch=false) => action
+      Unlock(touch=false) => AnyChange
+      _ => return
+    }
+    guard asked == action else { return }
+    // A field that holds nothing now was sent on by the key before.
+    if unsure && page.typed == 0 {
       return
     }
     return self.driver.enter(page.secure) catch {
+      Unsure(_) if !unsure => {
+        unsure = true
+        self.driver.calm()
+        continue
+      }
+      // It may have landed: what comes of the question tells.
+      Unsure(_) => return
       NotSent(..) if tries > 1 => {
         @async.sleep(self.host().limits.pause)
         continue
@@ -553,7 +595,8 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
   let limits = self.host().limits
   let permission = went.permission
   let start = @async.now()
-  let mut past = @settings.Done::none()
+  let mut past = @settings.Done::none(may_any=self.may_any)
+  let mut unsure = false
   let mut last : @settings.Sight? = None
   let mut since = start
   let mut looks = 0
@@ -599,10 +642,15 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
       Halt =>
         // A sheet still being drawn says little: it is looked at again.
         if now - since >= limits.settle.to_int64() {
-          if page.sight is Unlock && !went.untouched() {
+          if page.sight is Unlock(..) && !went.untouched() {
             // This run's own press raised it: `settle` cancels it.
-            went.why = "macOS asks for the password before any change of this page, in a question that names neither the app nor what is done, so it was not given: \{page.says}"
-            went.by_hand = true
+            let not = if past.gave_any > 0 {
+              "it was given once in this run, and is not given again"
+            } else {
+              "it was not given"
+            }
+            went.why = "macOS asks for the password before any change of this page, in a question that names neither the app nor what is done, so \{not}: \{page.says}"
+            went.by_hand = self.by_hand(went)
           } else {
             went.why = "something else is asked, and nothing was pressed: \{page.says}"
             went.open = page.says
@@ -610,7 +658,7 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
           return
         }
       Wait => {
-        let given = page.sight is Question(..)
+        let given = page.sight is (Question(..) | Unlock(..))
         let most = if given { limits.accept } else { limits.step }
         if now - since > most.to_int64() {
           went.why = if given {
@@ -644,6 +692,10 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
           }
         }
         since = @async.now()
+        if action is AnyChange {
+          // What `Add` opens comes only now: it is not pressed over it.
+          pressed = Some((Add, since))
+        }
       }
       // What a press opens may come late: the same is not pressed again at once.
       Press(control) if pressed is Some((before, at)) &&
@@ -679,6 +731,14 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
               went.why = said(error)
               return
             }
+          }
+          Unsure(_) if !unsure => {
+            // The key may have landed: once the front is calm, what the page
+            // shows then says whether it is sent once more.
+            unsure = true
+            past = past.pressed(control)
+            pressed = Some((control, now))
+            self.driver.calm()
           }
           error => {
             went.why = said(error)
@@ -734,7 +794,7 @@ async fn Run::settle(self : Run, went : Went) -> Unit noraise {
     }
     let another = match page.sight {
       Panel(..) | GoTo(..) => !went.added
-      Unlock => went.untouched()
+      Unlock(..) => went.untouched()
       _ => false
     }
     if another || (halted && !(page.sight is Foreign)) {

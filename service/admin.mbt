@@ -129,9 +129,13 @@ async fn Host::give_up_admin(self : Host, user : String) -> Bool noraise {
 }
 
 ///|
-/// The command that prints the owner's password, from the configuration:
-/// its words, the program first; or why there is none to run.
-async fn Host::password_command(self : Host) -> Result[Array[String], String] {
+/// The configuration's key by which the tool's user lets the password go to
+/// a question that names neither the app nor what is done.
+pub const RISK : String = "password_may_approve_an_unnamed_change"
+
+///|
+/// What the tool's user configured; or why it is not read.
+async fn Host::configured(self : Host) -> Result[Map[String, Json], String] {
   if !@fs.exists(self.config) {
     return Err(
       "no password command is configured: there is no `\{self.config}`",
@@ -151,8 +155,28 @@ async fn Host::password_command(self : Host) -> Result[Array[String], String] {
   let json = @json.parse(@fs.read_text(self.config)) catch {
     _ => return Err("`\{self.config}` is not JSON")
   }
-  guard json is Object(config) &&
-    config.get("password_command") is Some(Array(words)) else {
+  guard json is Object(config) else {
+    return Err("`\{self.config}` holds no JSON object")
+  }
+  Ok(config)
+}
+
+///|
+/// Whether the tool's user chose that the password may go to a question that
+/// names neither the app nor what is done: only the word `true` says so.
+async fn Host::risks(self : Host) -> Bool {
+  self.configured() is Ok(config) && config.get(RISK) is Some(True)
+}
+
+///|
+/// The command that prints the password, from the configuration: its words,
+/// the program first; or why there is none to run.
+async fn Host::password_command(self : Host) -> Result[Array[String], String] {
+  let config = match self.configured() {
+    Ok(config) => config
+    Err(why) => return Err(why)
+  }
+  guard config.get("password_command") is Some(Array(words)) else {
     return Err("`\{self.config}` has no list `password_command`")
   }
   let command = words
@@ -166,7 +190,7 @@ async fn Host::password_command(self : Host) -> Result[Array[String], String] {
 }
 
 ///|
-/// The owner's password, as their command prints it on one line. Nothing it
+/// The password, as the configured command prints it on one line. Nothing it
 /// prints is told in an error.
 async fn Host::password(self : Host) -> String {
   let command = match self.password_command() {

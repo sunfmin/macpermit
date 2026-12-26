@@ -425,6 +425,11 @@ async test "the question before any change is known on both pages, not answered,
             ),
             !accessibility,
           )
+          // Both ways on are said, the second with what it risks.
+          assert_eq(
+            one.left.contains("it may then approve another program's change"),
+            !accessibility,
+          )
           assert_eq((one.after, answer.exit_code().get()), ("absent", 40))
           assert_eq(mac.mac.state()["sheet"], Json::null())
           assert_eq(mac.mac.times(tool="type_text"), 0)
@@ -444,6 +449,125 @@ async test "the question before any change is known on both pages, not answered,
     assert_eq(refusal(mac.on(screen_recording=true)), "busy")
     assert_eq(mac.mac.times(tool="click"), 0)
   })
+}
+
+///|
+/// Configures the password's source, where there is one, and the choice that
+/// it may go to the question that names nothing.
+async fn Mac::choose(self : Mac, sourced~ : Bool = true) -> Unit {
+  let config : Map[String, Json] = Map([(RISK, true)])
+  if sourced {
+    config["password_command"] = ["\{self.mac.dir}/password"]
+  }
+  self.mac.write(
+    "macpermit/config.json",
+    Json::object(config).stringify(),
+    0o600,
+  )
+}
+
+///|
+async test "the question that names nothing gets the password only by its user's choice, once, after this run's Add" {
+  // What Add opens then comes by itself, or Add is pressed again.
+  for forgotten in [0, 1] {
+    on_a_mac(
+      { "may_unlock": 1, "faults": { "unlock": 1, "add_forgotten": forgotten } },
+      mac => {
+        mac.choose()
+        let host = { ..mac.host, limits: { ..mac.host.limits, step: 6000, }, }
+        let mac = { ..mac, host, }
+        let answer = mac.on(screen_recording=true)
+        assert_eq((change(answer).why, change(answer).after), ("", "on"))
+        assert_eq(mac.mac.state()["submitted"], ["right"])
+        assert_eq(mac.mac.state()["admin"], 0)
+        mac.clean(answer)
+      },
+    )
+  }
+  // Asked a second time in the run, it is not given again.
+  on_a_mac({ "may_unlock": 1, "faults": { "unlock": 2, "add_forgotten": 1 } }, mac => {
+    mac.choose()
+    let host = { ..mac.host, limits: { ..mac.host.limits, step: 6000, }, }
+    let answer = { ..mac, host, }.on(screen_recording=true)
+    assert_true(change(answer).why.contains("is not given again"))
+    assert_eq(mac.mac.state()["submitted"], ["right"])
+    assert_eq(mac.mac.state()["sheet"], Json::null())
+    mac.clean(answer)
+  })
+  // Refused, it is not tried again.
+  on_a_mac(
+    { "may_unlock": 1, "faults": { "unlock": 1 } },
+    password="Orchard-8",
+    mac => {
+      mac.choose()
+      let answer = mac.on(screen_recording=true)
+      assert_eq(
+        change(answer).why,
+        "the password was not accepted, and is not tried again",
+      )
+      assert_eq(mac.mac.state()["submitted"], ["wrong"])
+      assert_eq(mac.mac.state()["sheet"], Json::null())
+      mac.clean(answer)
+    },
+  )
+  // Not on the page of Accessibility, and not with no source.
+  for accessibility in [true, false] {
+    on_a_mac({ "faults": { "unlock": 1 } }, mac => {
+      mac.choose(sourced=accessibility)
+      let answer = mac.on(accessibility~, screen_recording=!accessibility)
+      assert_true(change(answer).why.contains("so it was not given"))
+      assert_eq(
+        change(answer).left.contains("has no list `password_command`"),
+        !accessibility,
+      )
+      assert_eq(mac.mac.times(tool="type_text"), 0)
+      assert_eq(mac.mac.state()["sheet"], Json::null())
+      mac.clean(answer)
+    })
+  }
+}
+
+///|
+async test "a key sent while another app took the front is looked for, and sent once more only where it did not land" {
+  // Each fault, how often, what becomes of the app, and how many keys.
+  let cases = [
+    ("front_lost_go", 1, "on", 4),
+    ("front_lost_after_go", 1, "on", 3),
+    ("front_lost_enter", 1, "on", 4),
+    ("front_lost_after_enter", 1, "on", 3),
+    ("front_kept_enter", 1, "on", 3),
+    ("front_lost_submit", 1, "on", 4),
+    ("front_lost_after_submit", 1, "on", 3),
+    ("front_lost_enter", 2, "absent", 3),
+  ]
+  for one in cases {
+    let (fault, times, after, keys) = one
+    on_a_mac(
+      {
+        "recent": [],
+        "faults": Json::object(Map([(fault, Json::number(times.to_double()))])),
+      },
+      mac => {
+        let answer = mac.on(accessibility=true)
+        assert_eq((fault, change(answer).after), (fault, after))
+        assert_eq(
+          (fault, change(answer).why),
+          (
+            fault,
+            if after == "on" {
+              ""
+            } else {
+              "another app took the front while Cua Driver sent a key, twice: delivery_failed"
+            },
+          ),
+        )
+        assert_eq((fault, mac.mac.times(tool="press_key")), (fault, keys))
+        assert_eq(mac.mac.state()["sheet"], Json::null())
+        assert_eq(mac.mac.state()["admin"], 0)
+        mac.clean(answer)
+      },
+    )
+  }
 }
 
 ///|

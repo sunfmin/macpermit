@@ -26,11 +26,13 @@ pub(all) enum Goal {
 }
 
 ///|
-/// What a password question of the Accessibility page asks to do.
+/// What a password question asks to do.
 #derive(Eq, Debug)
 pub(all) enum Action {
   Allow
   Remove
+  /// Any change of the page: the question names neither app nor action.
+  AnyChange
 }
 
 ///|
@@ -57,9 +59,9 @@ pub(all) enum Sight {
   /// The file panel's "Go to folder". `filled`: it holds the app's path.
   GoTo(filled~ : Bool)
   /// The question before any change of the page, for Touch ID or a password.
-  /// It names neither an app nor an action, so the password does not go to
-  /// it.
-  Unlock
+  /// It names neither an app nor an action, so the password goes to it only
+  /// by the user's own choice. `touch`: it offers "Use Password…".
+  Unlock(touch~ : Bool)
   /// A sheet that says nothing yet.
   Blank
   /// Anything else that asks something.
@@ -109,6 +111,10 @@ pub(all) struct Done {
   open_file : Int32
   gave_allow : Int32
   gave_remove : Int32
+  gave_any : Int32
+  /// Whether the tool's user chose that the password may go to a question
+  /// that names neither app nor action.
+  may_any : Bool
 }
 
 ///|
@@ -128,7 +134,7 @@ pub(all) enum Step {
 
 ///|
 /// Nothing pressed yet.
-pub fn Done::none() -> Done {
+pub fn Done::none(may_any~ : Bool = false) -> Done {
   {
     add: 0,
     requested: 0,
@@ -147,6 +153,8 @@ pub fn Done::none() -> Done {
     open_file: 0,
     gave_allow: 0,
     gave_remove: 0,
+    gave_any: 0,
+    may_any,
   }
 }
 
@@ -178,6 +186,7 @@ pub fn Done::gave(self : Done, action : Action) -> Done {
   match action {
     Allow => { ..self, gave_allow: self.gave_allow + 1, }
     Remove => { ..self, gave_remove: self.gave_remove + 1, }
+    AnyChange => { ..self, gave_any: self.gave_any + 1, }
   }
 }
 
@@ -232,12 +241,112 @@ fn may_give(
     match action {
       Allow => result == (past.allow > 0 && past.gave_allow == 0)
       Remove => result == (past.remove > 0 && past.gave_remove == 0)
+      AnyChange => !result
     }
   },
 } {
   match action {
     Allow => past.allow > 0 && past.gave_allow == 0
     Remove => past.remove > 0 && past.gave_remove == 0
+    AnyChange => false
+  }
+}
+
+///|
+/// Whether this run pressed `Add`, once, and nothing after it but "Use
+/// Password…".
+fn only_added(
+  past : Done,
+) -> Bool where {
+  proof_ensure: result => {
+    result ==
+    (
+      past.add == 1 &&
+      past.requested == 0 &&
+      past.choose_app == 0 &&
+      past.override_all == 0 &&
+      past.ok == 0 &&
+      past.allow == 0 &&
+      past.row == 0 &&
+      past.remove == 0 &&
+      past.later == 0 &&
+      past.toggle == 0 &&
+      past.go_to == 0 &&
+      past.fill == 0 &&
+      past.enter == 0 &&
+      past.open_file == 0
+    )
+  },
+} {
+  past.add == 1 &&
+  past.requested == 0 &&
+  past.choose_app == 0 &&
+  past.override_all == 0 &&
+  past.ok == 0 &&
+  past.allow == 0 &&
+  past.row == 0 &&
+  past.remove == 0 &&
+  past.later == 0 &&
+  past.toggle == 0 &&
+  past.go_to == 0 &&
+  past.fill == 0 &&
+  past.enter == 0 &&
+  past.open_file == 0
+}
+
+///|
+/// The step on the question that names neither app nor action: the password
+/// goes to it only where the tool's user chose so, only to add an app to
+/// Screen Recording, only as the first thing after this run's own `Add`, and
+/// once a run.
+fn on_unlock(
+  permission : Permission,
+  wanted : Goal,
+  touch : Bool,
+  past : Done,
+) -> Step where {
+  proof_ensure: result => {
+    match result {
+      Give(AnyChange) =>
+        !touch &&
+        past.may_any &&
+        past.gave_any == 0 &&
+        past.add == 1 &&
+        past.go_to == 0 &&
+        past.open_file == 0 &&
+        past.toggle == 0 &&
+        (match permission {
+          ScreenRecording => true
+          Accessibility => false
+        }) &&
+        (match wanted {
+          TurnOn => true
+          TurnOff => false
+        })
+      Press(UsePassword) => touch && past.may_any && past.gave_any == 0
+      Wait => past.may_any
+      Halt => true
+      _ => false
+    }
+  },
+} {
+  match (permission, wanted) {
+    (ScreenRecording, TurnOn) =>
+      if past.may_any && only_added(past) {
+        if past.gave_any != 0 {
+          // Given already: it goes, or the password was refused.
+          Wait
+        } else if !touch {
+          Give(AnyChange)
+        } else if past.use_password < 2 {
+          Press(UsePassword)
+        } else {
+          Wait
+        }
+      } else {
+        Halt
+      }
+    _ => Halt
   }
 }
 
@@ -337,6 +446,7 @@ fn on_question(
       match action {
         Allow => Give(Allow)
         Remove => Give(Remove)
+        AnyChange => Halt
       }
     }
   } else {
@@ -345,6 +455,7 @@ fn on_question(
     match action {
       Allow => if past.gave_allow > 0 { Wait } else { Halt }
       Remove => if past.gave_remove > 0 { Wait } else { Halt }
+      AnyChange => Halt
     }
   }
 }
@@ -437,7 +548,8 @@ fn on_adding(
 ///|
 /// The one place that chooses the next step, proved with what it calls:
 /// nothing is pressed while something else asks; the password goes only to
-/// a question naming this app and an action this run began, once; nothing
+/// a question naming this app and an action this run began, once, or to the
+/// one that names nothing, by the user's choice and under `on_unlock`; nothing
 /// that adds an app is pressed to turn it off; and it is finished only on a
 /// list with nothing over it that shows what is wanted.
 pub fn decide(
@@ -450,8 +562,27 @@ pub fn decide(
     match (sight, result) {
       (Foreign, Halt) => true
       (Foreign, _) => false
-      (Unlock, Halt) => true
-      (Unlock, _) => false
+      (Unlock(_), Halt) => true
+      (Unlock(_), Wait) => past.may_any
+      (Unlock(touch~), Press(UsePassword)) => touch && past.may_any
+      (Unlock(touch~), Give(AnyChange)) =>
+        !touch &&
+        past.may_any &&
+        past.gave_any == 0 &&
+        past.add == 1 &&
+        past.go_to == 0 &&
+        past.open_file == 0 &&
+        past.toggle == 0 &&
+        (match permission {
+          ScreenRecording => true
+          Accessibility => false
+        }) &&
+        (match wanted {
+          TurnOn => true
+          TurnOff => false
+        })
+      (Unlock(_), _) => false
+      (_, Give(AnyChange)) => false
       (_, Give(Allow)) => past.allow > 0 && past.gave_allow == 0
       (_, Give(Remove)) => past.remove > 0 && past.gave_remove == 0
       (_, Press(AllowOverride)) =>
@@ -479,7 +610,7 @@ pub fn decide(
 } {
   match sight {
     Foreign => Halt
-    Unlock => Halt
+    Unlock(touch~) => on_unlock(permission, wanted, touch, past)
     Blank => Wait
     Restart => if past.later < 2 { Press(Later) } else { Wait }
     Question(action~, touch~) => on_question(action, touch, past)
