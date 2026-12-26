@@ -374,6 +374,10 @@ pub fn allows(permission : @settings.Permission) -> FixedArray[String] {
 }
 
 ///|
+/// How a person gets to add an app to the Screen Recording list.
+pub let adding_by_hand : String = "System Settings, Privacy & Security, Screen & System Audio Recording, Add under the first list, answer macOS's question"
+
+///|
 /// What a run would do to bring `permission` from `state` to `wanted`: none
 /// where it is so.
 pub fn steps(
@@ -387,7 +391,10 @@ pub fn steps(
   let remove = "remove its entry (System Settings asks for the password)"
   let add = "add it with full control (System Settings asks for the password)"
   match (permission, wanted, state) {
-    (ScreenRecording, _, Absent) => ["add it to the list of screen and audio"]
+    (ScreenRecording, _, Absent) =>
+      [
+        "add it to the list of screen and audio: where macOS asks for the password first, this stops, as that question names no app, and a person adds it by hand (\{adding_by_hand}, choose the app)",
+      ]
     (ScreenRecording, TurnOn, _) => ["turn its switch on"]
     (ScreenRecording, TurnOff, _) => ["turn its switch off"]
     (Accessibility, TurnOn, Absent) => [add]

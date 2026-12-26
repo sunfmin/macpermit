@@ -11,6 +11,8 @@ import {
 // Values
 pub const UNMET : Int32 = 40
 
+pub let adding_by_hand : String
+
 pub fn allows(@settings.Permission) -> FixedArray[String]
 
 pub let binary : String

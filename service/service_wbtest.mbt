@@ -419,6 +419,12 @@ async test "the question before any change is known on both pages, not answered,
             ),
           )
           assert_true(one.left.contains("by hand"))
+          assert_eq(
+            one.left.contains(
+              "for an app already in the list; Alpha Notes is not in it",
+            ),
+            !accessibility,
+          )
           assert_eq((one.after, answer.exit_code().get()), ("absent", 40))
           assert_eq(mac.mac.state()["sheet"], Json::null())
           assert_eq(mac.mac.times(tool="type_text"), 0)

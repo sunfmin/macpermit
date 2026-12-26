@@ -462,7 +462,13 @@ fn change_of(
   } else {
     let again = "run `\{@core.binary} \{command} \{app.bundle_id} \{flag}` again: it goes on from what the page shows"
     if went.by_hand {
-      "a second run stops at the same: its owner makes this change in System Settings by hand"
+      match went.permission {
+        // Only a new entry raises it: the switch of one in the list does not.
+        ScreenRecording if went.before is Absent =>
+          "a second run stops at the same. This tool turns Screen Recording on for an app already in the list; \{app.name} is not in it. A person adds it by hand: \{@core.adding_by_hand}, choose \{app.path}. In the list, `\{@core.binary} on \{app.bundle_id} --screen-recording` turns its switch"
+        _ =>
+          "a second run stops at the same: a person makes this change in System Settings by hand"
+      }
     } else if went.open == "" {
       again
     } else {
