@@ -65,13 +65,14 @@ pub impl ToJson for Answer with fn to_json(self) {
       taking_back.write(fields, changed)
       Json::object(fields)
     }
-    Changed(app~, permissions~, admin~, taking_back~) => {
+    Changed(app~, permissions~, met~, admin~, taking_back~) => {
       let changed = permissions
         .iter()
         .any(change => change.before != change.after)
       let fields : Map[String, Json] = {
         "app": ToJson::to_json(app),
         "changed": Json::boolean(changed),
+        "met": Json::boolean(met),
         "permissions": ToJson::to_json(permissions),
         "admin": @help.nullable(admin),
       }
@@ -106,11 +107,11 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
     )
   } else if object.get("app") is Some(app) &&
     object.get("permissions") is Some(permissions) {
-    Changed(
-      app=@json.from_json(app, path~),
-      permissions=@json.from_json(permissions, path~),
-      admin=optional_from(object.get("admin"), path),
-      taking_back=TakingBack::read(object, path),
+    Answer::changed(
+      @json.from_json(app, path~),
+      @json.from_json(permissions, path~),
+      optional_from(object.get("admin"), path),
+      TakingBack::read(object, path),
     )
   } else if object.get("findings") is Some(findings) {
     Doctor(findings=@json.from_json(findings, path~))

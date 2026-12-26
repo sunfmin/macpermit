@@ -69,9 +69,9 @@ test "a list and an app's holding in words" {
 ///|
 /// A change of Accessibility from `before` to `after`, stopped by `why`.
 fn changed(before : String, after : String, why : String) -> @core.Answer {
-  @core.Answer::Changed(
-    app~,
-    permissions=[
+  @core.Answer::changed(
+    app,
+    [
       {
         permission: "accessibility",
         before,
@@ -84,8 +84,8 @@ fn changed(before : String, after : String, why : String) -> @core.Answer {
         left: "",
       },
     ],
-    admin=None,
-    taking_back=@core.taking_back(app.path, [(Accessibility, Limited, On)]),
+    None,
+    @core.taking_back(app.path, [(Accessibility, Limited, On)]),
   )
 }
 

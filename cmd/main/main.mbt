@@ -79,7 +79,7 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|It reads the page, changes only what is not so, and reads it again. A `limited` entry is removed and added again, as macOS widens none. Accessibility asks for the password: `macpermit doctor` says how its owner configures the command that prints it. A standard user is made an administrator by Privileges.app for the run, and is a standard user again at its end. An app System Settings does not offer is added by path in its file panel, which comes to the front for a moment.
           #|
-          #|Answers `{"app": {…}, "changed": true, "permissions": [{"permission": "…", "before": "absent", "wanted": "on", "after": "on", "did": ["…"], "allows": ["…"], "restart": false, "why": "", "left": ""}], "admin": "…", "undo": ["…"]}`; `restart` is true where the app must be quit and reopened first. Already so is a success with `"changed": false`. A run that stops short exits 40: `why` says what stopped it, `after` what the page shows now, `left` what to do.
+          #|Answers `{"app": {…}, "changed": true, "met": true, "permissions": [{"permission": "…", "before": "absent", "wanted": "on", "after": "on", "did": ["…"], "allows": ["…"], "restart": false, "why": "", "left": ""}], "admin": "…", "undo": ["…"]}`; `restart` is true where the app must be quit and reopened first. Already so is a success with `"changed": false`. A run that stops short exits 40, `"met": false`: `why` says what stopped it, `after` what the page shows now, `left` what to do.
         ),
         args=change_args("Turn on"),
       )

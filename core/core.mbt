@@ -161,8 +161,8 @@ pub(all) struct Plan {
 }
 
 ///|
-/// What a run did to a permission. `why` is empty where it is now as
-/// wanted; else it says what stopped the run, and `left` what to do.
+/// What a run did to a permission. Where it is not as wanted now, `why`
+/// says what stopped the run, and `left` what to do; else `why` is empty.
 #derive(Eq, Debug, ToJson, @json.FromJson)
 pub(all) struct Change {
   permission : String
@@ -203,6 +203,7 @@ pub(all) enum Answer {
   Changed(
     app~ : App,
     permissions~ : FixedArray[Change],
+    met~ : Bool,
     admin~ : String?,
     taking_back~ : TakingBack,
   )
@@ -293,11 +294,11 @@ pub fn Answer::exit_code(
       } else {
         ExitCode::new(1)
       }
-    Changed(permissions~, ..) =>
-      if unmet(permissions) {
-        ExitCode::new(UNMET)
-      } else {
+    Changed(met~, ..) =>
+      if met {
         ExitCode::new(0)
+      } else {
+        ExitCode::new(UNMET)
       }
     _ => ExitCode::new(0)
   }
@@ -309,9 +310,16 @@ pub fn Answer::exit_code(
 pub const UNMET : Int32 = 40
 
 ///|
-/// Whether a permission of `changes` is not as wanted.
-fn unmet(changes : FixedArray[Change]) -> Bool {
-  changes.iter().any(change => change.why != "")
+/// The answer of a run that did `permissions`: `met` where none says why it
+/// fell short.
+pub fn Answer::changed(
+  app : App,
+  permissions : FixedArray[Change],
+  admin : String?,
+  taking_back : TakingBack,
+) -> Answer {
+  let met = permissions.iter().all(change => change.why == "")
+  Changed(app~, permissions~, met~, admin~, taking_back~)
 }
 
 ///|
