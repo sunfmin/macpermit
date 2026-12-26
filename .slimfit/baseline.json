@@ -28,6 +28,14 @@
       "commits_90d": 9,
       "commits_total": 9,
       "reason": "holds `handle`, the one function the binary calls, over status, on and off: refusals before a press, the admin right around it, and the answer read back. A caller learns a `Request` and an `Answer`; every ordering rule stays inside, and the tests cross the same seam with stand-ins in a `Host`. Its churn was the tool's first days, behind that interface"
+    },
+    {
+      "suite": "moonbit",
+      "file": "settings/rules.mbt",
+      "prod_lines": 522,
+      "commits_90d": 7,
+      "commits_total": 7,
+      "reason": "a pure module behind `decide`, `satisfied` and the record `Done`: all that may be pressed, and when the password may go, is decided here and proved by `moon prove`, contracts being a good part of its lines. `Done` keeps a counter a control, not a map, because the contracts speak of each"
     }
   ],
   "kept_spans": [
