@@ -48,11 +48,17 @@ if ("@argv" eq 'permissions status --json') {
     screen_recording => $down ? JSON::PP::false : JSON::PP::true,
   });
 }
-die "cua-driver stand-in: @argv\n" unless @argv == 2 && $argv[0] eq 'call';
 if ($down) { keep(); print STDERR "daemon is not running\n"; exit 1 }
-
 my $tool = $argv[1];
 my $args = $json->decode(do { local $/; <STDIN> });
+# What is typed may be nowhere but on stdin: looked for here, by its longest
+# word, as `ps` shows no environment of a program of macOS's own.
+if ($tool eq 'type_text') {
+  my ($word) = sort { length $b <=> length $a } $args->{text} =~ /(\w+)/g;
+  $s->{leaked} = 1 if grep { index(decode_utf8($_), $word) >= 0 } @ARGV, %ENV;
+  $s->{log}[-1]{argv} = [@argv[0, 1]];
+}
+unless (@argv == 2 && $argv[0] eq 'call') { keep(); die "cua-driver stand-in: not `call <tool>`\n" }
 my $session = $args->{session} // die "no session\n";
 my $said = {%$args};
 if ($tool eq 'type_text') {

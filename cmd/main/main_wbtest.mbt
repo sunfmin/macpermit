@@ -76,7 +76,8 @@ async test "doctor answers its findings, exit 0" {
 }
 
 ///|
-/// What `ps` shows of every process now, its environment too.
+/// What `ps` shows of every process now. It hides the environment of
+/// macOS's own programs, which the stand-in looks through itself.
 async fn processes() -> String {
   @process.run("/bin/ps", ["-axwwE", "-o", "command"], stdout=Collect).stdout_text()
 }
@@ -110,6 +111,7 @@ async test "on, run for real: the password shows in no process, answer or log" {
     let state = @fs.read_text("\{mac.dir}/state.json")
     assert_true(state.contains("\"text\":\"right\""))
     assert_false((state + out).contains("Orchard"))
+    assert_false(state.contains("leaked"))
   })
 }
 

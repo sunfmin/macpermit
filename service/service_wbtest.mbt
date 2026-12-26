@@ -67,6 +67,7 @@ async fn Mac::off(
 async fn Mac::clean(self : Mac, answer : @core.Answer) -> Unit {
   let state = self.mac.state()
   assert_true(state.get("wrong_press") is None)
+  assert_true(state.get("leaked") is None)
   let shown = ToJson::to_json(answer).stringify() +
     answer.words() +
     @fs.read_text("\{self.mac.dir}/state.json")
