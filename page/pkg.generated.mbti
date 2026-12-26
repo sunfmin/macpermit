@@ -40,16 +40,19 @@ pub struct Page {
   leave : String
   user : (String, String)?
   secure : String
+  window : Int32
   // private fields
 }
 pub fn Page::entry(Self, FixedArray[String]) -> Entry?
-pub fn Page::read(Tree, @settings.Permission, FixedArray[String], String) -> Self raise Unreadable
+pub fn Page::read(Tree, @settings.Permission, FixedArray[String]) -> Self raise Unreadable
 pub fn Page::token(Self, @settings.Control) -> String?
+pub fn Page::under(Self, Array[(Int32, Tree)], FixedArray[String], String) -> Self
 
 pub struct Tree {
   title : String
   // private fields
 }
+pub fn Tree::is_panel(Self) -> Bool
 pub fn Tree::read(@json.Json) -> Self raise Unreadable
 
 // Type aliases

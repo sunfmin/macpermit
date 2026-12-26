@@ -112,6 +112,27 @@ sub el {
 sub button { my ($parent, $label, $does, %more) = @_; el($parent, 'AXButton', $does, label => $label, %more) }
 sub seen { push @seen, { parent_index => $_[0], role => 'AXStaticText', value => $_[1], label => $_[1] } }
 
+# The file panel is a window of its own, modal to the app, and its "Go to
+# folder" another, untitled, which the panel's tree holds as a sheet too.
+sub draw_go {
+  my ($in) = @_;
+  my $sheet = $s->{sheet};
+  my $go = el($in, 'AXSheet', undef, automation_id => 'GoToWindow', label => 'GoToWindow');
+  button($go, 'Close', 'leave_go', automation_id => 'CloseButton');
+  el($go, 'AXTextField', 'path', automation_id => 'PathTextField',
+    ($in < 0 ? (value => $sheet->{typing} // '') : ()));
+}
+sub draw_panel {
+  my $sheet = $s->{sheet};
+  my $in = el(-1, 'AXWindow', undef, automation_id => 'open-panel', subrole => 'AXDialog', label => 'Open');
+  my $list = el($in, 'AXBrowser', undef, automation_id => 'ColumnView', label => 'column view');
+  el($list, 'AXStaticText', undef, label => $1, value => $1) if ($sheet->{path} // '') =~ m{([^/]+)/*$};
+  el($in, 'AXTextField', 'search', automation_id => 'Search', subrole => 'AXSearchField', label => 'Search');
+  button($in, $w->{cancel}, 'cancel', automation_id => 'CancelButton');
+  button($in, $w->{add}, 'opened', automation_id => 'OKButton', enabled => $sheet->{path} ? JSON::PP::true : JSON::PP::false);
+  draw_go($in) if $sheet->{go};
+}
+
 sub draw {
   my $window = el(-1, 'AXWindow', undef, automation_id => 'Main', label => $w->{$page});
   if ($page eq 'acc') {
@@ -147,9 +168,9 @@ sub draw {
   my $sheet = $s->{sheet} or return;
   if (($sheet->{late} // 0) > 0) { $sheet->{late}--; return }
   my $kind = $sheet->{kind};
+  return if $kind eq 'panel';
   my $name = $sheet->{name} // '';
-  my $id = $kind eq 'panel' ? 'open-panel' : '';
-  my $in = el($window, 'AXSheet', undef, automation_id => $id);
+  my $in = el($window, 'AXSheet', undef, automation_id => '');
   if ($kind eq 'foreign') {
     seen($in, 'A profile wants to manage this Mac.');
     button($in, 'Allow', 'never');
@@ -177,14 +198,6 @@ sub draw {
     seen($in, sprintf $w->{ $sheet->{on} ? 'quit_on' : 'quit_off' }, $name);
     button($in, 'Quit & Reopen', 'never', automation_id => 'action-button-1');
     button($in, 'Later', 'cancel', automation_id => 'action-button-2');
-  } elsif ($kind eq 'panel') {
-    button($in, 'Open', 'opened', automation_id => 'OKButton', enabled => $sheet->{path} ? JSON::PP::true : JSON::PP::false);
-    button($in, $w->{cancel}, 'cancel', automation_id => 'CancelButton');
-    if ($sheet->{go}) {
-      my $go = el($in, 'AXSheet', undef, automation_id => 'GoToWindow');
-      el($go, 'AXTextField', 'path', automation_id => 'PathTextField', value => $sheet->{typing} // '');
-      button($go, '', 'leave_go');
-    }
   }
 }
 
@@ -202,26 +215,35 @@ sub base { my ($name) = $_[0] =~ m{([^/]+?)(?:\.app)?/*$}; return $name }
 sub press {
   my ($does) = @_;
   my $sheet = $s->{sheet};
+  my $panel = $sheet && $sheet->{kind} eq 'panel';
   if ($does eq 'add') { $s->{menu} = 1 unless fault('lost_add') }
   elsif ($does eq 'close') { $s->{menu} = 0 }
   elsif ($does =~ /^recent (\d+)$/) {
     $s->{menu} = 0;
     $s->{sheet} = { kind => 'choose', name => $s->{recent}[$1], late => 1 };
   }
-  elsif ($does eq 'panel') { $s->{menu} = 0; $s->{sheet} = { kind => 'panel', late => 1 } }
+  elsif ($does eq 'panel' && $panel) { $s->{adds_over_panel}++ }
+  elsif ($does eq 'panel') { $s->{menu} = 0; 
+    # It may come late, and open with the file of the time before chosen.
+    $s->{sheet} = { kind => 'panel', late => $s->{panel_late} // 2, path => $s->{chosen_before} };
+  }
   elsif ($does =~ /^row (\d+)$/) { $s->{chosen} = $1 }
   elsif ($does eq 'remove') { ask('remove', $s->{acc}[ $s->{chosen} ]{name}) }
   elsif ($does =~ /^(scr|audio) (\d+)$/) {
     my $app = $s->{$1}[$2];
     $app->{on} = $app->{on} ? 0 : 1;
-    $s->{sheet} = { kind => 'quit', name => $app->{name}, on => $app->{on}, late => 3 };
+    $s->{sheet} = { kind => 'quit', name => $app->{name}, on => $app->{on}, late => 3,
+      ($panel ? (behind => $sheet) : ()) };
   }
   elsif ($does eq 'all') { $s->{sheet} = { kind => 'review', name => $sheet->{name}, left => 5 } }
   elsif ($does eq 'ok') { $sheet->{left}-- }
   elsif ($does eq 'allow') { ask('allow', $sheet->{name}) }
   elsif ($does eq 'use') { $sheet->{touch} = 0 }
-  elsif ($does eq 'cancel') { $s->{sheet} = undef }
-  elsif ($does eq 'leave_go') { $sheet->{go} = 0 }
+  elsif ($does eq 'cancel') { $s->{sheet} = $sheet->{behind} }
+  elsif ($does eq 'leave_go') {
+    # The first press clears the field, the next closes it.
+    if (($sheet->{typing} // '') ne '') { $sheet->{typing} = '' } else { $sheet->{go} = 0 }
+  }
   elsif ($does eq 'opened') {
     my $name = base($sheet->{path});
     if ($page eq 'acc') { $s->{sheet} = { kind => 'choose', name => $name } }
@@ -250,12 +272,23 @@ sub submit {
 sub held {
   my $token = $args->{element_token} // '';
   my ($look, $index) = $token =~ /^s(\d+):(\d+)$/ or refuse('invalid_element_token', 'no such token');
-  refuse('stale_element_token', 'the window was read again since')
-    if fault('stale') || $look != ($s->{looks}{$session} // -1);
+  my ($window) = grep { $s->{looks}{$session}{$_} == $look } keys %{ $s->{looks}{$session} // {} };
+  refuse('stale_element_token', 'the window was read again since') if fault('stale') || !$window;
   refuse('user_busy', 'the user is typing') if fault('user_busy');
-  my $does = $s->{does}{$index} // '';
-  $s->{looks}{$session} = -1;
+  my $does = $s->{does}{$window}{$index} // '';
+  refuse('stale_element_token', 'An attached sheet blocks this element')
+    if $window == 8 && $s->{sheet}{go} && $does =~ /^(?:cancel|opened|search)$/;
+  delete $s->{looks}{$session}{$window};
   return $does;
+}
+
+# The file panel that is open, also behind a sheet.
+sub panel {
+  my $sheet = $s->{sheet};
+  $sheet = $sheet->{behind} if $sheet && $sheet->{kind} ne 'panel';
+  return undef unless $sheet;
+  if (($sheet->{late} // 0) > 0) { $sheet->{late}--; return undef }
+  return $sheet;
 }
 
 if ($tool eq 'list_apps') {
@@ -265,8 +298,11 @@ if ($tool eq 'list_apps') {
 }
 if ($tool eq 'list_windows') {
   my @windows = $page ? ({ window_id => 7, pid => 4242, app_name => 'System Settings', title => $w->{$page} }) : ();
-  push @windows, { window_id => 8, pid => 4242, app_name => 'System Settings', title => 'Open' }
-    if $s->{sheet} && $s->{sheet}{kind} eq 'panel';
+  my $panel = panel();
+  push @windows, { window_id => 8, pid => 4242, app_name => 'System Settings', title => 'Open', layer => 8 }
+    if $panel;
+  push @windows, { window_id => 9, pid => 4242, app_name => 'System Settings', title => '', layer => 8 }
+    if $panel && $panel->{go};
   answer({ windows => \@windows });
 }
 if ($tool eq 'get_recording_state') {
@@ -277,12 +313,15 @@ if ($tool eq 'get_recording_state') {
 if ($tool eq 'end_session') { answer({ ended => JSON::PP::true }) }
 if ($tool eq 'get_window_state') {
   if (fault('hang')) { keep(); flock($lock, LOCK_UN); sleep 30; exit 1 }
-  draw();
+  my $window = $args->{window_id};
+  refuse('window_id_not_found', 'no such window')
+    if $window != 7 && !(panel() && ($window == 8 || $window == 9 && panel()->{go}));
+  $window == 7 ? draw() : $window == 8 ? draw_panel() : draw_go(-1);
   my $look = $s->{look} = ($s->{look} // 0) + 1;
-  $s->{looks}{$session} = $look;
-  $s->{does} = \%does;
+  $s->{looks}{$session}{$window} = $look;
+  $s->{does}{$window} = \%does;
   $_->{element_token} = "s$look:$_->{element_index}" for @elements;
-  answer({ window_title => $w->{$page}, truncated => JSON::PP::false, elements => \@elements, observations => \@seen });
+  answer({ window_title => $window == 7 ? $w->{$page} : $window == 8 ? 'Open' : '', truncated => JSON::PP::false, elements => \@elements, observations => \@seen });
 }
 if ($tool eq 'click') { my $does = held(); press($does); answer({ status => 'ok' }) }
 if ($tool eq 'set_value') {
@@ -298,12 +337,15 @@ if ($tool eq 'type_text') {
 }
 if ($tool eq 'press_key') {
   my $front = ($args->{delivery_mode} // '') eq 'foreground';
-  if ($args->{key} eq 'g' && $front && "@{ $args->{modifiers} }" eq 'cmd shift' && $args->{window_id} == 8) {
-    $s->{sheet}{go} = 1;
-    answer({ status => 'ok' });
-  }
   my $does = held();
-  if ($does eq 'secure') { submit() }
+  if ($args->{key} eq 'g') {
+    # Heard only by the panel's own field, with the panel in front.
+    if ($front && $does eq 'search' && !$s->{deaf_panel} && "@{ $args->{modifiers} // [] }" eq 'cmd shift') {
+      $s->{sheet}{go} = 1;
+      $s->{sheet}{typing} = '/Applications/Beta.app';
+    }
+  }
+  elsif ($does eq 'secure') { submit() }
   elsif ($does eq 'path' && $front) {
     $s->{sheet}{go} = 0;
     $s->{sheet}{path} = $s->{sheet}{typing} if -d $s->{sheet}{typing};

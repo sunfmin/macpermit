@@ -8,7 +8,7 @@ pub async fn handle(
   let driver = {
     host,
     session: "\{@core.binary}-\{@async.now()}",
-    found: None,
+    found: None, left: [],
   }
   let answer = try {
     match request {
@@ -119,16 +119,31 @@ async fn Driver::ready(self : Driver) -> Unit {
 /// Answers `status`.
 async fn Driver::status(self : Driver, given : String?) -> @core.Answer {
   self.ready()
+  self.notice()
   let both = [@settings.Permission::Accessibility, ScreenRecording]
   match given {
     None => {
       let lists = []
       for permission in both {
-        let page = self.open(permission, [], "")
+        let page = self.open(permission, [], "") catch {
+          Refuse(Busy, _, _) => {
+            lists.push(
+              (
+                {
+                  permission: @core.permission_name(permission),
+                  read: false,
+                  entries: [],
+                } : @core.List),
+            )
+            continue
+          }
+          error => raise error
+        }
         lists.push(
           (
             {
               permission: @core.permission_name(permission),
+              read: true,
               entries: page.entries.map(entry => {
                 name: entry.name,
                 state: @core.state_name(entry.state),
@@ -137,14 +152,28 @@ async fn Driver::status(self : Driver, given : String?) -> @core.Answer {
             } : @core.List),
         )
       }
-      Lists(lists=FixedArray::from_array(lists))
+      Lists(lists=FixedArray::from_array(lists), open=self.open_before())
     }
     Some(given) => {
       let app = self.app(given)
       let names = self.host.names(app)
       let permissions = []
       for permission in both {
-        let page = self.open(permission, names, app.path)
+        let page = self.open(permission, names, app.path) catch {
+          Refuse(Busy, _, _) => {
+            permissions.push(
+              (
+                {
+                  permission: @core.permission_name(permission),
+                  listed: false,
+                  state: "unknown",
+                  detail: "not read",
+                } : @core.Holding),
+            )
+            continue
+          }
+          error => raise error
+        }
         one_entry(page, app, permission)
         let entry = page.entry(names)
         permissions.push(
@@ -157,7 +186,11 @@ async fn Driver::status(self : Driver, given : String?) -> @core.Answer {
             } : @core.Holding),
         )
       }
-      Held(app~, permissions=FixedArray::from_array(permissions))
+      Held(
+        app~,
+        permissions=FixedArray::from_array(permissions),
+        open=self.open_before(),
+      )
     }
   }
 }
@@ -190,6 +223,7 @@ async fn Driver::change(
   dry_run : Bool,
 ) -> @core.Answer {
   self.ready()
+  self.notice()
   let host = self.host
   let app = self.app(given)
   let names = host.names(app)
@@ -213,6 +247,9 @@ async fn Driver::change(
       restart: false,
       why: "",
       open: "",
+      begun: false,
+      added: false,
+      coming: false,
     })
   }
   let end : @settings.State = match wanted {
@@ -239,12 +276,21 @@ async fn Driver::change(
       app~,
       plan=FixedArray::from_array(plan),
       taking_back=@core.taking_back(app.path, changed),
+      open=self.open_before(),
     )
   }
   let missing = wents
     .iter()
     .filter(went => !@settings.satisfied(went.permission, wanted, went.before))
     .collect()
+  if wanted is TurnOn && !missing.is_empty() && !self.left.is_empty() {
+    // Adding an app needs a file panel of this run's own.
+    raise Refuse(
+      Busy,
+      self.open_before(),
+      "press Cancel in the file panel in System Settings, then run this again",
+    )
+  }
   let admin = if missing.is_empty() {
     None
   } else {
@@ -262,6 +308,7 @@ async fn Driver::change(
     FixedArray::from_array(permissions),
     admin,
     @core.taking_back(app.path, changed),
+    open=self.open_before(),
   )
 }
 
@@ -332,7 +379,12 @@ async fn Driver::carry_out(
               host.limits.read,
             )
             |> ignore
+            went.begun = true
             run.bring(wanted, went)
+            if went.why != "" {
+              // What it leaves open would keep the next page from opening.
+              run.settle(went)
+            }
           }
         }
       },
@@ -357,7 +409,11 @@ async fn Driver::carry_out(
         "\{user} is a standard user"
       }
     }
-    for went in missing {
+    // The last one begun first: its page is the one shown, and a file panel
+    // it left open keeps System Settings from going to another.
+    let begun = missing.iter().filter(went => went.begun).collect()
+    let rest = missing.iter().filter(went => !went.begun)
+    for went in [..begun.rev(), ..rest] {
       if ended is None && went.why == "" {
         went.why = "a signal ended the run"
       }

@@ -4,8 +4,11 @@
 priv struct Driver {
   host : Host
   session : String
-  /// The System Settings window last found, and the page it was found for.
-  mut found : (@settings.Permission, Int32, Int32)?
+  /// The process of System Settings, once found.
+  mut found : Int32?
+  /// The windows of a file panel that was up before this run: never read as
+  /// this run's, never pressed.
+  mut left : Array[Int32]
 }
 
 ///|
@@ -28,6 +31,12 @@ priv struct Window {
 /// The driver sent nothing, and why: `code` is its own.
 priv suberror NotSent {
   NotSent(code~ : String, message~ : String)
+}
+
+///|
+/// System Settings shows no window of the page asked for, and what it shows.
+priv suberror Elsewhere {
+  Elsewhere(String)
 }
 
 ///|
@@ -161,24 +170,21 @@ async fn Driver::enter(self : Driver, token : String) -> Unit {
 }
 
 ///|
-/// Sends keys to `window` of `pid` with it in front for that moment: the
-/// file panel takes no key in the background.
+/// Sends keys to the field `token` of `window`, with it in front for that
+/// moment: the file panel takes no key in the background, nor in front
+/// without a field of its own.
 async fn Driver::key_in_front(
   self : Driver,
   key : String,
-  pid : Int32,
   window : Int32,
-  token? : String,
+  token : String,
   modifiers~ : Array[String] = [],
 ) -> Unit {
   let args : Map[String, Json] = {
     "window_id": Json::number(window.to_double()),
     "key": Json::string(key),
     "delivery_mode": Json::string("foreground"),
-  }
-  match token {
-    Some(token) => args["element_token"] = Json::string(token)
-    None => args["pid"] = Json::number(pid.to_double())
+    "element_token": Json::string(token),
   }
   if !modifiers.is_empty() {
     args["modifiers"] = Json::array(modifiers.map(key => Json::string(key)))

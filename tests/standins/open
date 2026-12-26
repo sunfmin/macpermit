@@ -16,7 +16,10 @@ push @{ $s->{log} }, { program => 'open', argv => [@ARGV] };
 my ($page) = "@ARGV" =~ /^-g x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(\w+)$/;
 my %pages = (Accessibility => 'acc', ScreenCapture => 'scr');
 my $known = $page && $pages{$page};
-$s->{page} = $known if $known;
+# A file panel is modal: the page behind it stays.
+my $sheet = $s->{sheet};
+my $panel = $sheet && ($sheet->{kind} eq 'panel' || $sheet->{behind});
+$s->{page} = $known if $known && !$panel;
 open(my $out, '>', "$file.new") or die "state: $!\n";
 print $out $json->encode($s);
 close $out;

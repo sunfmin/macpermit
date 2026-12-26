@@ -80,7 +80,7 @@ pub impl @help.Table for Refusal with fn help(self) {
     Recording =>
       "Cua Driver is recording: a recording keeps what is typed, the password among it."
     Busy =>
-      "Something is open on the page already (a menu, a sheet, a question) that this run did not open: it presses nothing over it."
+      "Something is open in System Settings already (a menu, a sheet, a question, a file panel) that this run did not open: it presses nothing over it, and closes nothing. While a file panel is up, System Settings goes to no other page."
     Unreadable =>
       "The page could not be read: it did not open in time, or its title is not one this tool knows in English or Simplified Chinese."
   }
@@ -129,15 +129,18 @@ pub(all) struct Entry {
 }
 
 ///|
-/// A permission's list.
+/// A permission's list. Where it could not be `read`, `entries` is empty
+/// and says nothing.
 #derive(Eq, Debug, ToJson, @json.FromJson)
 pub(all) struct List {
   permission : String
+  read : Bool
   entries : FixedArray[Entry]
 }
 
 ///|
-/// What an app has of a permission.
+/// What an app has of a permission: `state` is `unknown` where the page
+/// could not be read, and `detail` says why.
 #derive(Eq, Debug, ToJson, @json.FromJson)
 pub(all) struct Holding {
   permission : String
@@ -194,11 +197,18 @@ pub(all) struct TakingBack {
 #derive(Eq, Debug)
 pub(all) enum Answer {
   /// `status`'s answer with no app: every entry of each list.
-  Lists(lists~ : FixedArray[List])
+  /// `open` in this and the next three: the file panel that was up before
+  /// the run and is left alone, in words; empty for none.
+  Lists(lists~ : FixedArray[List], open~ : String)
   /// `status`'s answer for one app: what it has of each permission.
-  Held(app~ : App, permissions~ : FixedArray[Holding])
+  Held(app~ : App, permissions~ : FixedArray[Holding], open~ : String)
   /// What `on` or `off` would do, with `--dry-run`.
-  Planned(app~ : App, plan~ : FixedArray[Plan], taking_back~ : TakingBack)
+  Planned(
+    app~ : App,
+    plan~ : FixedArray[Plan],
+    taking_back~ : TakingBack,
+    open~ : String,
+  )
   /// What `on` or `off` found, did and saw after.
   Changed(
     app~ : App,
@@ -206,6 +216,7 @@ pub(all) enum Answer {
     met~ : Bool,
     admin~ : String?,
     taking_back~ : TakingBack,
+    open~ : String,
   )
   /// `doctor`'s answer: each finding with its fix.
   Doctor(findings~ : FixedArray[Finding])
@@ -317,9 +328,10 @@ pub fn Answer::changed(
   permissions : FixedArray[Change],
   admin : String?,
   taking_back : TakingBack,
+  open? : String = "",
 ) -> Answer {
   let met = permissions.iter().all(change => change.why == "")
-  Changed(app~, permissions~, met~, admin~, taking_back~)
+  Changed(app~, permissions~, met~, admin~, taking_back~, open~)
 }
 
 ///|

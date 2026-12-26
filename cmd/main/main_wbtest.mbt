@@ -117,12 +117,14 @@ async test "on, run for real: the password shows in no process, answer or log" {
 
 ///|
 /// Starts `on` with an owner's command that never answers, and sends the
-/// binary `signal` once it waits for that as an administrator. What it
-/// answered.
+/// binary `signal` once it waits for that as an administrator, or once
+/// `ready` where given. What it answered.
 async fn ended_by(
   signal : String,
   mac : @mac.Mac,
   exe : String,
+  permission~ : String = "--accessibility",
+  ready~ : async () -> Bool = () => @fs.exists("\{mac.dir}/asked"),
 ) -> (Int32, String) {
   mac.write(
     "password",
@@ -142,13 +144,13 @@ async fn ended_by(
         "--json",
         "on",
         mac.app(),
-        "--accessibility",
+        permission,
       ],
       extra_env=environment(Some(mac)),
       accepted_exit_code=_ => true,
     )
     @async.with_timeout(40000, () => {
-      while !@fs.exists("\{mac.dir}/asked") {
+      while !ready() {
         @async.sleep(20)
       }
     })
@@ -175,6 +177,25 @@ async test "a signal midway: the right is given back, the question cancelled, an
         ..
       }
     assert_eq(why, "a signal ended the run")
+  })
+}
+
+///|
+async test "a signal while the file panel is up: the panel is closed" {
+  let exe = binary()
+  @mac.on_a_mac({ "deaf_panel": 1 }, mac => {
+    let (code, out) = ended_by(
+      "TERM",
+      mac,
+      exe,
+      permission="--screen-recording",
+      // It pressed a key in the panel: the panel is its own, and open.
+      ready=() => mac.times(tool="press_key") > 0,
+    )
+    let state = mac.state()
+    assert_eq((state["admin"], state["sheet"]), (0, Json::null()))
+    assert_eq(code, 40)
+    assert_true(out.contains("a signal ended the run"))
   })
 }
 

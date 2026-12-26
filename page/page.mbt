@@ -25,6 +25,9 @@ pub struct Page {
   /// The user name field of a password question and what it holds.
   user : (String, String)?
   secure : String
+  /// The window the thing in front is, where it is one of its own beside the
+  /// page's (the file panel); else 0.
+  window : Int32
 }
 
 ///|
@@ -187,7 +190,6 @@ fn sheet(
   nodes : Array[Node],
   words : Words,
   names : FixedArray[String],
-  path : String,
 ) -> Front {
   let texts = nodes
     .iter()
@@ -202,27 +204,6 @@ fn sheet(
   let cancel = button(nodes, node => {
     node.id == "CancelButton" || node.text == words.cancel
   })
-  let id = nodes
-    .iter()
-    .find_first(node => node.role == "AXSheet")
-    .map_or("", node => node.id)
-  if id == "GoToWindow" {
-    let field = nodes.iter().find_first(node => node.id == "PathTextField")
-    let token = field.map_or("", node => node.token)
-    return Front::new(
-      GoTo(filled=field is Some(node) && node.value == path),
-      "Go to folder",
-      button(nodes, node => node.role == "AXButton"),
-      controls=[(FillPath, token), (EnterPath, token)],
-    )
-  }
-  if id == "open-panel" {
-    let open = button(nodes, node => node.id == "OKButton")
-    return Front::new(Panel(ready=open != ""), "the file panel", cancel, controls=[
-      (OpenFile, open),
-      (GoToFolder, "the panel"),
-    ])
-  }
   if texts.is_empty() {
     return Front::new(Blank, "", cancel)
   }
@@ -280,12 +261,11 @@ fn sheet(
 
 ///|
 /// Reads `permission`'s page from `tree`, for the app that the page shows
-/// under one of `names` and that lies at `path`. No names: the list alone.
+/// under one of `names`. No names: the list alone.
 pub fn Page::read(
   tree : Tree,
   permission : @settings.Permission,
   names : FixedArray[String],
-  path : String,
 ) -> Page raise Unreadable {
   guard language(permission, tree.title) is Some(lang) else {
     raise Unreadable(
@@ -305,7 +285,7 @@ pub fn Page::read(
   let sheets = tree.nodes
     .iter()
     .filter(node => node.role == "AXSheet")
-    .map(node => sheet(tree.within(node.index), words, names, path))
+    .map(node => sheet(tree.within(node.index), words, names))
     .collect()
   let items = tree.nodes
     .iter()
@@ -378,6 +358,7 @@ pub fn Page::read(
     leave: front.leave,
     user: front.user,
     secure: front.secure,
+    window: 0,
   }
 }
 

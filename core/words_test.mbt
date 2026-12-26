@@ -34,10 +34,16 @@ test "a list and an app's holding in words" {
   ]
   assert_eq(
     @core.Answer::Lists(lists=[
-      { permission: "accessibility", entries, },
-      { permission: "screen_recording", entries: [], },
-    ]).words(),
+      { permission: "accessibility", read: true, entries, },
+      { permission: "screen_recording", read: true, entries: [], },
+    ], open="").words(),
     "accessibility:\n  Alpha: limited (Beta)\n  Beta: on\n\nscreen_recording: no app is listed",
+  )
+  assert_eq(
+    @core.Answer::Lists(lists=[
+      { permission: "accessibility", read: false, entries: [], },
+    ], open="a file panel is open").words(),
+    "accessibility: not read\n\na file panel is open",
   )
   let held = app => {
     @core.Answer::Held(app~, permissions=[
@@ -47,7 +53,7 @@ test "a list and an app's holding in words" {
         state: "absent",
         detail: "",
       },
-    ]).words()
+    ], open="").words()
   }
   assert_eq(
     held(app),
@@ -123,14 +129,15 @@ test "every kind of answer reads back from its JSON" {
       },
     ],
     taking_back=@core.taking_back(app.path, [(ScreenRecording, Off, On)]),
+    open="",
   )
-  let held = @core.Answer::Held(app~, permissions=[])
+  let held = @core.Answer::Held(app~, permissions=[], open="left")
   for
     answer in [
       plan,
       held,
       changed("limited", "on", "stopped"),
-      @core.Answer::Lists(lists=[{ permission: "accessibility", entries: [], }]),
+      @core.Answer::Lists(lists=[{ permission: "accessibility", read: true, entries: [], }], open="left"),
     ] {
     let back : @core.Answer = @json.from_json(
       @json.parse(ToJson::to_json(answer).stringify()),

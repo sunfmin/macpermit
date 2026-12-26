@@ -57,7 +57,9 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Each state is one of: `on` (for Accessibility, full control: “Control your entire Mac and all apps”), `limited` (Accessibility only: some chosen apps, or none, as `detail` says), `off` (listed, its switch off), `absent` (not in the list).
           #|
-          #|With no app, every entry: `{"lists": [{"permission": "accessibility", "entries": [{"name": "…", "state": "…", "detail": "…"}]}]}`. With one: `{"app": {"name": "…", "path": "…", "bundle_id": "…", "signature": {…}}, "holds": [{"permission": "…", "listed": true, "state": "…", "detail": "…"}]}`.
+          #|With no app, every entry: `{"lists": [{"permission": "accessibility", "read": true, "entries": [{"name": "…", "state": "…", "detail": "…"}]}], "open": ""}`. With one: `{"app": {"name": "…", "path": "…", "bundle_id": "…", "signature": {…}}, "holds": [{"permission": "…", "listed": true, "state": "…", "detail": "…"}], "open": ""}`.
+          #|
+          #|`open` is empty, or says that a file panel is up in System Settings that this run did not open, and left. While one is, System Settings goes to no other page: the list that cannot be reached is `"read": false`, the app's state on it `unknown`. Still an answer, exit 0.
         ),
         args=[
           @help.Arg::positional(
@@ -77,9 +79,9 @@ impl @help.Command for Command with fn help(self) {
           #|
           #|Accessibility is full control: the app may then read, change and delete all the owner's data, watch what they type, and act as them. Turn it on only for an app its owner named, and look at `app.signature` (who signed it, whether Apple notarized it) with `--dry-run` first.
           #|
-          #|It reads the page, changes only what is not so, and reads it again. A `limited` entry is removed and added again, as macOS widens none. Accessibility asks for the password: `macpermit doctor` says how its owner configures the command that prints it. A standard user is made an administrator by Privileges.app for the run, and is a standard user again at its end. An app System Settings does not offer is added by path in its file panel, which comes to the front for a moment.
+          #|It reads the page, changes only what is not so, and reads it again. A `limited` entry is removed and added again, as macOS widens none. Accessibility asks for the password: `macpermit doctor` says how its owner configures the command that prints it. A standard user is made an administrator by Privileges.app for the run, and is a standard user again at its end. An app System Settings does not offer is added by path in its file panel, which comes to the front for a moment, and is closed again where the run ends short. A file panel that was up before is never touched: `on` is refused, `busy`, until it is cancelled.
           #|
-          #|Answers `{"app": {…}, "changed": true, "met": true, "permissions": [{"permission": "…", "before": "absent", "wanted": "on", "after": "on", "did": ["…"], "allows": ["…"], "restart": false, "why": "", "left": ""}], "admin": "…", "undo": ["…"]}`; `restart` is true where the app must be quit and reopened first. Already so is a success with `"changed": false`. A run that stops short exits 40, `"met": false`: `why` says what stopped it, `after` what the page shows now, `left` what to do.
+          #|Answers `{"app": {…}, "changed": true, "met": true, "permissions": [{"permission": "…", "before": "absent", "wanted": "on", "after": "on", "did": ["…"], "allows": ["…"], "restart": false, "why": "", "left": ""}], "admin": "…", "open": "", "undo": ["…"]}`; `restart` is true where the app must be quit and reopened first. Already so is a success with `"changed": false`. A run that stops short exits 40, `"met": false`: `why` says what stopped it, `after` what the page shows now, `left` what to do.
         ),
         args=change_args("Turn on"),
       )
@@ -90,7 +92,7 @@ impl @help.Command for Command with fn help(self) {
         text=(
           #|Turns the named permissions off for one app: its Accessibility entry is removed (which asks for the password), its Screen Recording switch turned off. An app that is not in a list is off already.
           #|
-          #|Answers as `on` does, and exits 40 as it does. A `limited` entry that is removed cannot be put back as it was: `irreversible` says so, and `"undo"` is `null`.
+          #|Answers as `on` does, and exits 40 as it does. With a file panel up that this run did not open, it does what the page shown allows, and says so in `open`; a page that cannot be reached is refused, `busy`. A `limited` entry that is removed cannot be put back as it was: `irreversible` says so, and `"undo"` is `null`.
         ),
         args=change_args("Turn off"),
       )
@@ -129,11 +131,12 @@ fn manual() -> @help.Help[Command] {
     text=(
       #|`macpermit` turns two privacy permissions of a Mac on and off for one app its owner names: Accessibility and Screen Recording. An agent runs it while nobody is at the screen; it presses the buttons of System Settings through Cua Driver, and writes no permission any other way.
       #|
-      #|Every command answers in words on stdout, to be read as they are; with `--json`, one JSON object, for a program. Each command's page gives its answer as that object, whose fields its words hold too. A refusal in words is an `error:` and a `fix:` line for each fault; with `--json` it is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`. Its exit code, the same either way, is the first fault's; each code is one of:
+      #|Every command answers in words on stdout, to be read as they are; with `--json`, one JSON object, for a program. The exit code says which of two shapes it has:
+      #|
+      #|- 0 or 40, an answer: the object on the command's own page, whose fields its words hold too. 40 is an `on` or `off` that stopped short, `"met": false`: it may have pressed something, and says what.
+      #|- any other, a refusal: nothing was pressed. It is `{"error": "…", "faults": [{"code": "…", "message": "…", "fix": "…"}]}`, in words an `error:` and a `fix:` line for each fault. The exit code is the first fault's; each code is one of:
       #|
       #|{table:refusal}
-      #|
-      #|An `on` or `off` that stopped short is an answer, not a refusal, and exits 40.
       #|
       #|Run `macpermit doctor` first on a new Mac, then `on … --dry-run` before `on`.
     ),

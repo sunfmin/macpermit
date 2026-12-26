@@ -30,14 +30,14 @@ pub fn taking_back(String, Array[(@settings.Permission, @settings.State, @settin
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Answer {
-  Lists(lists~ : FixedArray[List])
-  Held(app~ : App, permissions~ : FixedArray[Holding])
-  Planned(app~ : App, plan~ : FixedArray[Plan], taking_back~ : TakingBack)
-  Changed(app~ : App, permissions~ : FixedArray[Change], met~ : Bool, admin~ : String?, taking_back~ : TakingBack)
+  Lists(lists~ : FixedArray[List], open~ : String)
+  Held(app~ : App, permissions~ : FixedArray[Holding], open~ : String)
+  Planned(app~ : App, plan~ : FixedArray[Plan], taking_back~ : TakingBack, open~ : String)
+  Changed(app~ : App, permissions~ : FixedArray[Change], met~ : Bool, admin~ : String?, taking_back~ : TakingBack, open~ : String)
   Doctor(findings~ : FixedArray[Finding])
   Refused(error~ : String, faults~ : FixedArray[Fault])
 }
-pub fn Answer::changed(App, FixedArray[Change], String?, TakingBack) -> Self
+pub fn Answer::changed(App, FixedArray[Change], String?, TakingBack, open? : String) -> Self
 pub fn Answer::exit_code(Self) -> ExitCode
 pub fn Answer::refuse(Refusal, String, String) -> Self
 pub fn Answer::usage(String, command? : String) -> Self
@@ -108,6 +108,7 @@ pub(all) struct Holding {
 #derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) struct List {
   permission : String
+  read : Bool
   entries : FixedArray[Entry]
 }
 

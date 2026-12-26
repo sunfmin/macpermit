@@ -62,6 +62,19 @@ screen-recording)
       | [.role, (.value | type), (.value | IN("0", "1"))]),
     ([$all[] | select(.role == "AXButton" and .label == "Add")] | length)'
   ;;
+file-panel)
+  # With one up already: nothing is pressed to open it.
+  jq -c '.page = "scr" | .sheet = {kind: "panel"}' "$MACPERMIT_STANDIN" >panel.json && mv panel.json "$MACPERMIT_STANDIN"
+  pid=$(call list_apps '{}' | jq '.apps[] | select(.bundle_id == "com.apple.systempreferences") | .pid')
+  for id in $(call list_windows "{pid: $pid}" | jq '.windows[].window_id'); do
+    call get_window_state "{pid: $pid, window_id: $id, include_screenshot: false, tree_format: \"elements\", max_elements: 4000}" | jq -c '
+      .elements | select(.[0].automation_id == "open-panel")
+      | [.[] | select(.automation_id | IN("open-panel", "Search", "CancelButton", "OKButton"))
+        | [.role, .subrole, .automation_id, (.parent_index // -1)] + (if .role == "AXWindow" then [] else [.enabled] end)]'
+  done
+  # The page behind it is still read.
+  call list_windows "{pid: $pid}" | jq -c '[.windows[].title | select(. == "Screen & System Audio Recording")]'
+  ;;
 no-such-token)
   # A token no look ever gave: nothing can be pressed by it.
   call click '{element_token: "s0:99999"}' >answer.json

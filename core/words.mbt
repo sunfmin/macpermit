@@ -6,14 +6,16 @@
 pub fn Answer::words(self : Answer) -> String {
   match self {
     Doctor(findings~) if findings.length() == 0 => "nothing to fix"
-    Lists(lists~) => lists.map(list_words).iter().join("\n\n")
-    Held(app~, permissions~) =>
+    Lists(lists~, open~) =>
+      lists.map(list_words).iter().join("\n\n") + still_open(open)
+    Held(app~, permissions~, open~) =>
       app.words() +
       "\n" +
       permissions
       .map(one => "\{one.permission}: \{one.state}\{aside(one.detail)}")
       .iter()
-      .join("\n")
+      .join("\n") +
+      still_open(open)
     _ => @help.words(ToJson::to_json(self))
   }
 }
@@ -29,7 +31,20 @@ fn aside(detail : String) -> String {
 }
 
 ///|
+/// What is open in System Settings and was left so, as a last line.
+fn still_open(open : String) -> String {
+  if open == "" {
+    ""
+  } else {
+    "\n\n\{open}"
+  }
+}
+
+///|
 fn list_words(list : List) -> String {
+  if !list.read {
+    return "\{list.permission}: not read"
+  }
   let entries = list.entries
     .map(one => "  \{one.name}: \{one.state}\{aside(one.detail)}")
     .iter()

@@ -78,6 +78,12 @@ name = "the-screen-recording-page"
 args = ["screen-recording"]
 
 [[standin.case]]
+name = "the-file-panel"
+args = ["file-panel"]
+ready = ["sh", "-c", "pid=$(pgrep -x 'System Settings') && jq -cn --argjson pid \"$pid\" '{pid: $pid, session: \"macpermit-contract\"}' | cua-driver call list_windows | jq -e '[.windows[].title] | index(\"Open\")'"]
+needs = "the file panel of the Screen Recording page's Add open in System Settings, by hand"
+
+[[standin.case]]
 name = "a-token-no-look-gave"
 args = ["no-such-token"]
 
@@ -93,7 +99,7 @@ name = "open"
 run = ["tests/contract/scene", "tests/standins/open"]
 real = ["tests/contract/scene", "/usr/bin/open"]
 needs = "a Mac"
-no_faults = { why = "its exit code is not read: whether the page opened is read from the page itself, which the test of an unknown title holds", sha256 = "183b9d4d3333dce21e3043311d1aebf17eac786e65849e09f53d5d8b7e0a63f7" }
+no_faults = { why = "its exit code is not read: whether the page opened is read from the page itself, which the test of an unknown title holds", sha256 = "5a1a1ac57be749e1931d89c4da327e5f46dc92b9da5efaaa53e2d1e6497fb4b5" }
 
 [[standin.case]]
 name = "opens-a-page"

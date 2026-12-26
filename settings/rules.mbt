@@ -52,7 +52,7 @@ pub(all) enum Sight {
   Question(action~ : Action, touch~ : Bool)
   /// The sheet that says the app must be quit for the change to count.
   Restart
-  /// The file panel. `ready`: a file is chosen in it.
+  /// The file panel, a window of its own. `ready`: this app is chosen in it.
   Panel(ready~ : Bool)
   /// The file panel's "Go to folder". `filled`: it holds the app's path.
   GoTo(filled~ : Bool)
@@ -347,7 +347,9 @@ fn on_question(
 
 ///|
 /// The step on a menu, sheet or panel that adds the app, which only turning
-/// on opens: what grants full control is pressed once.
+/// on opens: what grants full control is pressed once, and a file panel is
+/// used only once this run pressed `Add`, a file taken only after its path
+/// was gone to.
 fn on_adding(
   sight : Sight,
   past : Done,
@@ -358,12 +360,14 @@ fn on_adding(
       Press(ChooseApp) => past.choose_app == 0
       Press(Override) => past.override_all == 0
       Press(AllowOverride) => past.allow == 0
-      Press(OpenFile) => past.open_file == 0
+      Press(OpenFile) =>
+        past.open_file == 0 && past.enter > 0 && past.add > 0
       Press(Ok) => true
-      Press(GoToFolder) => true
-      Press(FillPath) => true
-      Press(EnterPath) => true
+      Press(GoToFolder) => past.add > 0
+      Press(FillPath) => past.add > 0
+      Press(EnterPath) => past.add > 0
       Wait => true
+      Halt => past.add <= 0
       _ => false
     }
   },
@@ -395,7 +399,9 @@ fn on_adding(
         Wait
       }
     Panel(ready~) =>
-      if ready {
+      if past.add <= 0 {
+        Halt
+      } else if ready && past.enter > 0 {
         if past.open_file == 0 {
           Press(OpenFile)
         } else {
@@ -407,7 +413,9 @@ fn on_adding(
         Wait
       }
     GoTo(filled~) =>
-      if filled {
+      if past.add <= 0 {
+        Halt
+      } else if filled {
         if past.enter < TRIES {
           Press(EnterPath)
         } else {

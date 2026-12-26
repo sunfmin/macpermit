@@ -52,20 +52,26 @@ pub impl @json.FromJson for Fault with fn from_json(json, path) {
 /// An answer prints its fields alone, with no tag naming it.
 pub impl ToJson for Answer with fn to_json(self) {
   match self {
-    Lists(lists~) => { "lists": ToJson::to_json(lists) }
-    Held(app~, permissions~) =>
-      { "app": ToJson::to_json(app), "holds": ToJson::to_json(permissions) }
-    Planned(app~, plan~, taking_back~) => {
+    Lists(lists~, open~) =>
+      { "lists": ToJson::to_json(lists), "open": Json::string(open) }
+    Held(app~, permissions~, open~) =>
+      {
+        "app": ToJson::to_json(app),
+        "holds": ToJson::to_json(permissions),
+        "open": Json::string(open),
+      }
+    Planned(app~, plan~, taking_back~, open~) => {
       let changed = plan.iter().any(plan => plan.steps.length() > 0)
       let fields : Map[String, Json] = {
         "app": ToJson::to_json(app),
         "changed": Json::boolean(changed),
         "plan": ToJson::to_json(plan),
+        "open": Json::string(open),
       }
       taking_back.write(fields, changed)
       Json::object(fields)
     }
-    Changed(app~, permissions~, met~, admin~, taking_back~) => {
+    Changed(app~, permissions~, met~, admin~, taking_back~, open~) => {
       let changed = permissions
         .iter()
         .any(change => change.before != change.after)
@@ -75,6 +81,7 @@ pub impl ToJson for Answer with fn to_json(self) {
         "met": Json::boolean(met),
         "permissions": ToJson::to_json(permissions),
         "admin": @help.nullable(admin),
+        "open": Json::string(open),
       }
       taking_back.write(fields, changed)
       Json::object(fields)
@@ -91,19 +98,25 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
   guard json is Object(object) else {
     raise path.error("an answer is an object")
   }
+  let open = match object.get("open") {
+    Some(String(open)) => open
+    _ => ""
+  }
   if object.get("lists") is Some(lists) {
-    Lists(lists=@json.from_json(lists, path~))
+    Lists(lists=@json.from_json(lists, path~), open~)
   } else if object.get("app") is Some(app) &&
     object.get("holds") is Some(permissions) {
     Held(
       app=@json.from_json(app, path~),
       permissions=@json.from_json(permissions, path~),
+      open~,
     )
   } else if object.get("app") is Some(app) && object.get("plan") is Some(plan) {
     Planned(
       app=@json.from_json(app, path~),
       plan=@json.from_json(plan, path~),
       taking_back=TakingBack::read(object, path),
+      open~,
     )
   } else if object.get("app") is Some(app) &&
     object.get("permissions") is Some(permissions) {
@@ -112,6 +125,7 @@ pub impl @json.FromJson for Answer with fn from_json(json, path) {
       @json.from_json(permissions, path~),
       optional_from(object.get("admin"), path),
       TakingBack::read(object, path),
+      open~,
     )
   } else if object.get("findings") is Some(findings) {
     Doctor(findings=@json.from_json(findings, path~))

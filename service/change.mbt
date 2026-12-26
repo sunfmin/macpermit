@@ -22,6 +22,13 @@ priv struct Went {
   mut why : String
   /// What is still open on the page, which this run did not close.
   mut open : String
+  /// Whether this run began it.
+  mut begun : Bool
+  /// Whether this run pressed what opens a file panel: one that comes is its
+  /// own, to be closed.
+  mut added : Bool
+  /// Whether what that press opens has not been seen yet.
+  mut coming : Bool
 }
 
 ///|
@@ -35,58 +42,115 @@ fn address(permission : @settings.Permission) -> String {
 }
 
 ///|
-/// The System Settings window that shows `permission`'s page now: its
-/// process and its number. None while it shows another.
-async fn Driver::window(
-  self : Driver,
-  permission : @settings.Permission,
-) -> (Int32, Int32) {
-  if self.found is Some((page, pid, window)) && page == permission {
-    return (pid, window)
-  }
-  guard self.settings() is Some(pid) else {
-    raise Failed("System Settings does not run")
-  }
-  let windows = self.windows(pid~)
-  guard windows
-    .iter()
-    .find_first(window => @page.language(permission, window.title) is Some(_))
-    is Some(window) else {
-    let titles = windows
-      .iter()
-      .filter(window => window.title != "")
-      .map(window => "“\{window.title}”")
-      .join(", ")
-    raise Failed(
-      "System Settings shows no window titled as this page is in English or Simplified Chinese; it shows \{if titles == "" { "none" } else { titles }}",
-    )
-  }
-  self.found = Some((permission, pid, window.id))
-  (pid, window.id)
+/// The window `window` of the process `pid` as it is now.
+async fn Driver::tree(self : Driver, pid : Int32, window : Int32) -> @page.Tree {
+  @page.Tree::read(
+    self.call("get_window_state", {
+      "pid": Json::number(pid.to_double()),
+      "window_id": Json::number(window.to_double()),
+      "include_screenshot": Json::boolean(false),
+      "tree_format": Json::string("elements"),
+      "max_elements": Json::number(4000),
+      "timeout_ms": Json::number(8000),
+    }),
+  )
 }
 
 ///|
-/// Reads `permission`'s page as it is now, for the app known by `names`.
+/// The file panel among `windows` of System Settings, with its "Go to
+/// folder" where that is open: each window with its number.
+async fn Driver::panels(
+  self : Driver,
+  pid : Int32,
+  windows : Array[Window],
+) -> Array[(Int32, @page.Tree)] {
+  let panels = []
+  for window in windows {
+    let tree = self.tree(pid, window.id) catch {
+      // It closed since it was listed, or shows no tree: not a panel now.
+      NotSent(..) | @page.Unreadable(_) => continue
+      error => raise error
+    }
+    if tree.is_panel() {
+      panels.push((window.id, tree))
+    }
+  }
+  panels
+}
+
+///|
+/// Whether `window` is titled as the page of either permission.
+fn Window::is_page(self : Window) -> Bool {
+  [@settings.Permission::Accessibility, ScreenRecording]
+  .iter()
+  .any(permission => @page.language(permission, self.title) is Some(_))
+}
+
+///|
+/// Remembers a file panel that is up before this run does anything: it is
+/// another's, read around and left as it is.
+async fn Driver::notice(self : Driver) -> Unit {
+  guard self.settings() is Some(pid) else { return }
+  let windows = self
+    .windows(pid~)
+    .iter()
+    .filter(window => !window.is_page())
+    .collect()
+  self.left = self.panels(pid, windows).map(panel => panel.0)
+}
+
+///|
+/// What the answer says of a panel that was up before; empty for none.
+fn Driver::open_before(self : Driver) -> String {
+  if self.left.is_empty() {
+    ""
+  } else {
+    "a file panel is open in System Settings, not opened by this run, and was left alone: while it is up, System Settings goes to no other page; press its Cancel"
+  }
+}
+
+///|
+/// Reads `permission`'s page as it is now, with the file panel this run
+/// opened in front of it, for the app known by `names`.
 async fn Driver::page(
   self : Driver,
   permission : @settings.Permission,
   names : FixedArray[String],
   path : String,
 ) -> @page.Page {
-  let (pid, window) = self.window(permission)
-  errdefer {
-    // It may be another window by now, or another page in it.
-    self.found = None
+  let pid = match self.found {
+    Some(pid) => pid
+    None => {
+      guard self.settings() is Some(pid) else {
+        raise Failed("System Settings does not run")
+      }
+      self.found = Some(pid)
+      pid
+    }
   }
-  let tree = self.call("get_window_state", {
-    "pid": Json::number(pid.to_double()),
-    "window_id": Json::number(window.to_double()),
-    "include_screenshot": Json::boolean(false),
-    "tree_format": Json::string("elements"),
-    "max_elements": Json::number(4000),
-    "timeout_ms": Json::number(8000),
-  })
-  @page.Page::read(@page.Tree::read(tree), permission, names, path)
+  let windows = self.windows(pid~)
+  guard windows
+    .iter()
+    .find_first(window => @page.language(permission, window.title) is Some(_))
+    is Some(main) else {
+    // It may run anew by now, as another process.
+    self.found = None
+    let titles = windows
+      .iter()
+      .filter(window => window.title != "")
+      .map(window => "“\{window.title}”")
+      .join(", ")
+    raise Elsewhere(
+      "System Settings shows no window titled as this page is in English or Simplified Chinese; it shows \{if titles == "" { "none" } else { titles }}",
+    )
+  }
+  let others = windows
+    .iter()
+    .filter(window => !window.is_page() && !self.left.contains(window.id))
+    .collect()
+  let page = @page.Page::read(self.tree(pid, main.id), permission, names)
+  // Read after the page: a panel that comes in between is seen.
+  page.under(self.panels(pid, others), names, path)
 }
 
 ///|
@@ -94,6 +158,7 @@ async fn Driver::page(
 fn said(error : Error) -> String {
   match error {
     Failed(why) => why
+    Elsewhere(why) => why
     NotSent(code~, message~) => "Cua Driver refused: \{message} (\{code})"
     @page.Unreadable(why) => why
     error => error.to_string()
@@ -128,6 +193,18 @@ async fn Driver::open(
         "its list keeps changing"
       }
     } catch {
+      Elsewhere(why) => {
+        before = None
+        if self.left.length() > 0 &&
+          @async.now() - start > limits.settle.to_int64() * 2 {
+          raise Refuse(
+            Busy,
+            "the page of \{@core.permission_name(permission)} cannot be reached: \{self.open_before()}",
+            "press Cancel in the file panel in System Settings, then run this again",
+          )
+        }
+        why
+      }
       error => {
         before = None
         said(error)
@@ -173,30 +250,32 @@ fn deed(control : @settings.Control) -> String {
 }
 
 ///|
+/// How long the same control is not pressed again. What `Add` opens may be
+/// slow, the file panel being another process: a second press would stand
+/// behind it.
+fn pace(control : @settings.Control, limits : Limits) -> Int64 {
+  if control is Add {
+    (limits.step / 3).to_int64()
+  } else {
+    limits.settle.to_int64()
+  }
+}
+
+///|
 /// Presses `control` on `page`; whether there was something to press.
 async fn Run::press(
   self : Run,
-  permission : @settings.Permission,
   page : @page.Page,
   control : @settings.Control,
 ) -> Bool {
   guard page.token(control) is Some(token) else { return false }
   match control {
     FillPath => self.driver.fill(token, self.app.path)
-    GoToFolder => {
-      let (pid, main) = self.driver.window(permission)
-      // The panel is a window of its own beside the page's.
-      let panel = self.driver
-        .windows(pid~)
-        .iter()
-        .find_first(window => window.id != main && window.title != "")
-        .map_or(main, window => window.id)
-      self.driver.key_in_front("g", pid, panel, modifiers=["cmd", "shift"])
-    }
-    EnterPath => {
-      let (pid, main) = self.driver.window(permission)
-      self.driver.key_in_front("return", pid, main, token~)
-    }
+    GoToFolder =>
+      self.driver.key_in_front("g", page.window, token, modifiers=[
+        "cmd", "shift",
+      ])
+    EnterPath => self.driver.key_in_front("return", page.window, token)
     _ => self.driver.press(token)
   }
   true
@@ -301,6 +380,9 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
       last = Some(page.sight)
       since = now
     }
+    if !(page.sight is (Bare(..) | Menu(..))) {
+      went.coming = false
+    }
     let step = @settings.decide(permission, wanted, page.sight, past)
     match step {
       Finished => if now - since >= limits.settle.to_int64() { return }
@@ -342,12 +424,18 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
       }
       // What a press opens may come late: the same is not pressed again at once.
       Press(control) if pressed is Some((before, at)) &&
-        before == control &&
+        // Return takes a moment to choose the file in the panel.
+        (before == control || (before, control) is (EnterPath, GoToFolder)) &&
         !(control is Ok) &&
-        now - at < limits.settle.to_int64() => ()
-      Press(control) =>
+        now - at < pace(control, limits) => ()
+      Press(control) => {
+        // Said before the press: a signal may end the run in the middle.
+        if control is (Add | ChooseApp) {
+          went.added = true
+          went.coming = true
+        }
         try {
-          if self.press(permission, page, control) {
+          if self.press(page, control) {
             past = past.pressed(control)
             pressed = Some((control, now))
             went.did.push(deed(control))
@@ -374,6 +462,7 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
             return
           }
         }
+      }
     }
     @async.sleep(limits.pause)
   }
@@ -381,15 +470,19 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
 
 ///|
 /// Leaves the page as a run that stopped short should: what this run opened
-/// is cancelled, what it did not know is left; then reads what the app has.
+/// is cancelled, also a file panel that is only coming, what it did not
+/// know is left; then reads what the app has.
 async fn Run::settle(self : Run, went : Went) -> Unit noraise {
   let permission = went.permission
   let limits = self.host().limits
+  let start = @async.now()
   // What stopped the run by asking something else is not pressed at all.
   let halted = went.open != ""
-  for tries = 6; tries > 0; tries = tries - 1 {
+  let mut tries = 12
+  while tries > 0 {
     let page = self.driver.page(permission, self.names, self.app.path) catch {
       _ => {
+        tries -= 1
         @async.sleep(limits.pause)
         continue
       }
@@ -403,15 +496,30 @@ async fn Run::settle(self : Run, went : Went) -> Unit noraise {
     } else {
       Some(state_on(page, self.names))
     }
-    if page.leave == "" ||
-      page.sight is Bare(..) ||
-      (halted && !(page.sight is Foreign)) {
+    if page.sight is Bare(..) {
+      if went.coming && @async.now() - start < pace(Add, limits) {
+        @async.sleep(limits.pause)
+        continue
+      }
       break
     }
-    let action = if page.sight is Menu(..) { "cancel" } else { "press" }
-    self.driver.press(page.leave, action~) catch {
-      _ => ()
+    if !(page.sight is Menu(..)) {
+      went.coming = false
     }
+    let another = page.sight is (Panel(..) | GoTo(..)) && !went.added
+    if another || (halted && !(page.sight is Foreign)) {
+      break
+    }
+    // A thing still being drawn has nothing to press yet.
+    if page.leave != "" {
+      let action = if page.sight is Menu(..) { "cancel" } else { "press" }
+      self.driver.press(page.leave, action~) catch {
+        _ => ()
+      }
+    } else if !(page.sight is Blank) {
+      break
+    }
+    tries -= 1
     @async.sleep(limits.pause * 3)
   }
 }

@@ -68,6 +68,7 @@ async fn Mac::clean(self : Mac, answer : @core.Answer) -> Unit {
   let state = self.mac.state()
   assert_true(state.get("wrong_press") is None)
   assert_true(state.get("leaked") is None)
+  assert_true(state.get("adds_over_panel") is None)
   let shown = ToJson::to_json(answer).stringify() +
     answer.words() +
     @fs.read_text("\{self.mac.dir}/state.json")
@@ -194,7 +195,88 @@ async test "an app System Settings does not offer is added by its path" {
     ])
     assert_true(permissions[0].restart)
     assert_true(permissions[0].left.contains("quit and reopen Alpha Notes"))
+    assert_eq(mac.mac.state()["sheet"], Json::null())
     mac.clean(answer)
+  })
+}
+
+///|
+async test "a file panel that opens with another file chosen does not add that one" {
+  on_a_mac(
+    { "chosen_before": "/Applications/Gamma.app", "panel_late": 8 },
+    mac => {
+      let answer = mac.on(screen_recording=true)
+      assert_eq((change(answer).why, change(answer).after), ("", "on"))
+      assert_eq(mac.mac.state()["scr"], [
+        { "name": "Beta", "on": 1 },
+        { "name": "Alpha Notes", "on": 1 },
+      ])
+      mac.clean(answer)
+    },
+  )
+}
+
+///|
+async test "a run that ends short closes its file panel" {
+  on_a_mac({ "deaf_panel": 1 }, mac => {
+    let host = { ..mac.host, limits: { ..mac.host.limits, step: 4000, }, }
+    let answer = { ..mac, host, }.on(screen_recording=true)
+    assert_true(change(answer).why.has_prefix("nothing more came"))
+    assert_eq((change(answer).after, answer.exit_code().get()), ("absent", 40))
+    assert_true(change(answer).did.contains("opened Go to Folder in the file panel"))
+    let state = mac.mac.state()
+    assert_eq((state["sheet"], state["admin"]), (Json::null(), 0))
+    mac.clean(answer)
+  })
+}
+
+///|
+async test "a run ended while its file panel is still to come closes it" {
+  on_a_mac({ "panel_late": 40 }, mac => {
+    let host = { ..mac.host, limits: { ..mac.host.limits, settle: 60000, }, }
+    let mut answer : @core.Answer? = None
+    @async.with_timeout_opt(3000, () => {
+      answer = Some({ ..mac, host, }.on(screen_recording=true))
+    })
+    |> ignore
+    guard! answer is Some(answer)
+    assert_eq(change(answer).why, "a signal ended the run")
+    let state = mac.mac.state()
+    assert_eq((state["sheet"], state["admin"]), (Json::null(), 0))
+    mac.clean(answer)
+  })
+}
+
+///|
+async test "a file panel left from before is said, read around and left" {
+  let state : Map[String, Json] = {
+    "page": "scr",
+    "sheet": { "kind": "panel" },
+    "scr": [{ "name": "Alpha Notes", "on": 1 }],
+  }
+  on_a_mac(state, mac => {
+    let answer = handle(Status(app=None), host=mac.host)
+    guard! answer is Lists(lists~, open~)
+    assert_eq(lists.map(one => (one.read, one.entries.length())), [
+      (false, 0),
+      (true, 1),
+    ])
+    assert_true(open.has_prefix("a file panel is open"))
+    let answer = handle(Status(app=Some(mac.mac.app())), host=mac.host)
+    guard! answer is Held(permissions~, open~, ..)
+    assert_eq(permissions.map(one => one.state), ["unknown", "on"])
+    assert_true(open != "")
+    assert_eq(mac.mac.times(tool="click"), 0)
+    // The page it is on can be changed, the other not be reached.
+    let answer = mac.off(screen_recording=true)
+    assert_eq((change(answer).why, change(answer).after), ("", "off"))
+    assert_true(answer is Changed(open~, ..) && open != "")
+    mac.clean(answer)
+    let pressed = mac.mac.times(tool="click")
+    assert_eq(refusal(mac.off(accessibility=true)), "busy")
+    assert_eq(refusal(mac.on(screen_recording=true)), "busy")
+    assert_eq(mac.mac.times(tool="click"), pressed)
+    guard! mac.mac.state()["sheet"] is Object({ "kind": "panel", .. })
   })
 }
 
@@ -413,7 +495,7 @@ async test "what cannot go well is refused before anything is pressed" {
 ///|
 async test "status reads both lists, in English and in Chinese" {
   on_a_mac({}, mac => {
-    guard! handle(Status(app=None), host=mac.host) is Lists(lists~)
+    guard! handle(Status(app=None), host=mac.host) is Lists(lists~, ..)
     let told = lists.map(list => {
       (list.permission, list.entries.map(one => (one.name, one.state)))
     })
