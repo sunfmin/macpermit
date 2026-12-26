@@ -360,8 +360,7 @@ fn on_adding(
       Press(ChooseApp) => past.choose_app == 0
       Press(Override) => past.override_all == 0
       Press(AllowOverride) => past.allow == 0
-      Press(OpenFile) =>
-        past.open_file == 0 && past.enter > 0 && past.add > 0
+      Press(OpenFile) => past.open_file == 0 && past.enter > 0 && past.add > 0
       Press(Ok) => true
       Press(GoToFolder) => past.add > 0
       Press(FillPath) => past.add > 0

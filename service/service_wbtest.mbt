@@ -202,18 +202,15 @@ async test "an app System Settings does not offer is added by its path" {
 
 ///|
 async test "a file panel that opens with another file chosen does not add that one" {
-  on_a_mac(
-    { "chosen_before": "/Applications/Gamma.app", "panel_late": 8 },
-    mac => {
-      let answer = mac.on(screen_recording=true)
-      assert_eq((change(answer).why, change(answer).after), ("", "on"))
-      assert_eq(mac.mac.state()["scr"], [
-        { "name": "Beta", "on": 1 },
-        { "name": "Alpha Notes", "on": 1 },
-      ])
-      mac.clean(answer)
-    },
-  )
+  on_a_mac({ "chosen_before": "/Applications/Gamma.app", "panel_late": 8 }, mac => {
+    let answer = mac.on(screen_recording=true)
+    assert_eq((change(answer).why, change(answer).after), ("", "on"))
+    assert_eq(mac.mac.state()["scr"], [
+      { "name": "Beta", "on": 1 },
+      { "name": "Alpha Notes", "on": 1 },
+    ])
+    mac.clean(answer)
+  })
 }
 
 ///|
@@ -223,7 +220,9 @@ async test "a run that ends short closes its file panel" {
     let answer = { ..mac, host, }.on(screen_recording=true)
     assert_true(change(answer).why.has_prefix("nothing more came"))
     assert_eq((change(answer).after, answer.exit_code().get()), ("absent", 40))
-    assert_true(change(answer).did.contains("opened Go to Folder in the file panel"))
+    assert_true(
+      change(answer).did.contains("opened Go to Folder in the file panel"),
+    )
     let state = mac.mac.state()
     assert_eq((state["sheet"], state["admin"]), (Json::null(), 0))
     mac.clean(answer)

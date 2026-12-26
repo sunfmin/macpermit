@@ -4,9 +4,9 @@
     "the-version": "agree"
   },
   "date": "2026-12-26",
-  "digest": "980cd4eb31917d4d084c46b67349807dc43f7393e7bfb37362b4cf7515ed58b9",
+  "digest": "2c864becdbb894075020a8737f30a940c1d6afc88898b2b221e458b3b9b1d7d8",
   "inputs": {
-    "tests/contract/scene": "a746041eaddd56fb0ed30b3dc94e8ace56e876781cc9a9adb180ae3be72dc388",
+    "tests/contract/scene": "29d79c209015e9e220c568725f4c9767f51d271f46b7c268b8a2fe2aa27ffc7a",
     "tests/standins/sw_vers": "160f5a30bd51f96f6c0c7700cb32fb8682877c1ac22c0ac54ed5649307f0d20c",
     "truefit.toml [[standin]]": "282ae87666523bdf8ceae42f48c7853ed84b51836786115c456da76e90e12071"
   },

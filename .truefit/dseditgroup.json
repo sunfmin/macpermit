@@ -4,9 +4,9 @@
     "whether-an-administrator": "agree"
   },
   "date": "2026-12-26",
-  "digest": "b0032e0bb28da30e7ae44d506b9bb3a2ea50d55232bec1516fc8e15c0efbc08d",
+  "digest": "b80a36fde9da85ae2086bb0eefdf5aeb7439e80dd97f072c10bb7e3ed7a5f037",
   "inputs": {
-    "tests/contract/scene": "a746041eaddd56fb0ed30b3dc94e8ace56e876781cc9a9adb180ae3be72dc388",
+    "tests/contract/scene": "29d79c209015e9e220c568725f4c9767f51d271f46b7c268b8a2fe2aa27ffc7a",
     "tests/standins/dseditgroup": "705c8b62f400ebc39b1e0b7600fe7b50ffa41b4e1de116e3cf907fd4138f14b4",
     "truefit.toml [[standin]]": "abbe20e87aefa943b97388cc4a19eeec659fdda06caf22c6ee4753f0d353ddb2"
   },

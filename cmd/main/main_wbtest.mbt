@@ -123,7 +123,7 @@ async fn ended_by(
   signal : String,
   mac : @mac.Mac,
   exe : String,
-  permission~ : String = "--accessibility",
+  permissions~ : Array[String] = ["--accessibility"],
   ready~ : async () -> Bool = () => @fs.exists("\{mac.dir}/asked"),
 ) -> (Int32, String) {
   mac.write(
@@ -144,7 +144,7 @@ async fn ended_by(
         "--json",
         "on",
         mac.app(),
-        permission,
+        ..permissions,
       ],
       extra_env=environment(Some(mac)),
       accepted_exit_code=_ => true,
@@ -183,20 +183,35 @@ async test "a signal midway: the right is given back, the question cancelled, an
 ///|
 async test "a signal while the file panel is up: the panel is closed" {
   let exe = binary()
-  @mac.on_a_mac({ "deaf_panel": 1 }, mac => {
-    let (code, out) = ended_by(
-      "TERM",
-      mac,
-      exe,
-      permission="--screen-recording",
-      // It pressed a key in the panel: the panel is its own, and open.
-      ready=() => mac.times(tool="press_key") > 0,
-    )
-    let state = mac.state()
-    assert_eq((state["admin"], state["sheet"]), (0, Json::null()))
-    assert_eq(code, 40)
-    assert_true(out.contains("a signal ended the run"))
-  })
+  @mac.on_a_mac(
+    {
+      "deaf_panel": 1,
+      "recent": [],
+      "scr": [{ "name": "Alpha Notes", "on": 0 }],
+    },
+    mac => {
+      let (code, out) = ended_by(
+        "TERM",
+        mac,
+        exe,
+        permissions=["--screen-recording", "--accessibility"],
+        // It pressed a key in the panel: the panel is its own, and open.
+        ready=() => mac.times(tool="press_key") > 0,
+      )
+      let state = mac.state()
+      assert_eq((state["admin"], state["sheet"]), (0, Json::null()))
+      assert_eq(code, 40)
+      // What was done before the signal is not told as cut short.
+      guard! @json.parse(out)
+        is {
+          "permissions": [
+            { "after": "on", "why": "", .. },
+            { "after": "absent", "why": "a signal ended the run", .. },
+          ],
+          ..
+        }
+    },
+  )
 }
 
 ///|

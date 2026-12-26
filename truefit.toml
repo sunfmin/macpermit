@@ -72,6 +72,8 @@ args = ["recording"]
 [[standin.case]]
 name = "the-accessibility-page"
 args = ["accessibility"]
+ready = ["sh", "-c", "pid=$(pgrep -x 'System Settings') && jq -cn --argjson pid \"$pid\" '{pid: $pid, session: \"macpermit-contract\"}' | cua-driver call list_windows | jq -e '[.windows[].title] | index(\"Open\") == null'"]
+needs = "no file panel open in System Settings: it keeps it from going to this page"
 
 [[standin.case]]
 name = "the-screen-recording-page"

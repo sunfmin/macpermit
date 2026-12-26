@@ -33,27 +33,35 @@ test "a list and an app's holding in words" {
     { name: "Beta", state: "on", detail: "", },
   ]
   assert_eq(
-    @core.Answer::Lists(lists=[
-      { permission: "accessibility", read: true, entries, },
-      { permission: "screen_recording", read: true, entries: [], },
-    ], open="").words(),
+    @core.Answer::Lists(
+      lists=[
+        { permission: "accessibility", read: true, entries, },
+        { permission: "screen_recording", read: true, entries: [], },
+      ],
+      open="",
+    ).words(),
     "accessibility:\n  Alpha: limited (Beta)\n  Beta: on\n\nscreen_recording: no app is listed",
   )
   assert_eq(
-    @core.Answer::Lists(lists=[
-      { permission: "accessibility", read: false, entries: [], },
-    ], open="a file panel is open").words(),
+    @core.Answer::Lists(
+      lists=[{ permission: "accessibility", read: false, entries: [], }],
+      open="a file panel is open",
+    ).words(),
     "accessibility: not read\n\na file panel is open",
   )
   let held = app => {
-    @core.Answer::Held(app~, permissions=[
-      {
-        permission: "accessibility",
-        listed: false,
-        state: "absent",
-        detail: "",
-      },
-    ], open="").words()
+    @core.Answer::Held(
+      app~,
+      permissions=[
+        {
+          permission: "accessibility",
+          listed: false,
+          state: "absent",
+          detail: "",
+        },
+      ],
+      open="",
+    ).words()
   }
   assert_eq(
     held(app),
@@ -137,7 +145,10 @@ test "every kind of answer reads back from its JSON" {
       plan,
       held,
       changed("limited", "on", "stopped"),
-      @core.Answer::Lists(lists=[{ permission: "accessibility", read: true, entries: [], }], open="left"),
+      @core.Answer::Lists(
+        lists=[{ permission: "accessibility", read: true, entries: [], }],
+        open="left",
+      ),
     ] {
     let back : @core.Answer = @json.from_json(
       @json.parse(ToJson::to_json(answer).stringify()),

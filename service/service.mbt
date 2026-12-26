@@ -8,7 +8,8 @@ pub async fn handle(
   let driver = {
     host,
     session: "\{@core.binary}-\{@async.now()}",
-    found: None, left: [],
+    found: None,
+    left: [],
   }
   let answer = try {
     match request {
@@ -414,9 +415,6 @@ async fn Driver::carry_out(
     let begun = missing.iter().filter(went => went.begun).collect()
     let rest = missing.iter().filter(went => !went.begun)
     for went in [..begun.rev(), ..rest] {
-      if ended is None && went.why == "" {
-        went.why = "a signal ended the run"
-      }
       ignore(
         host.run("open", ["-g", address(went.permission)], host.limits.read),
       ) catch {
@@ -427,7 +425,11 @@ async fn Driver::carry_out(
       if went.why == "" &&
         !(went.after is Some(after) &&
         @settings.satisfied(went.permission, wanted, after)) {
-        went.why = "it was done, and the page does not show it"
+        went.why = if ended is None {
+          "a signal ended the run"
+        } else {
+          "it was done, and the page does not show it"
+        }
       }
     }
   })

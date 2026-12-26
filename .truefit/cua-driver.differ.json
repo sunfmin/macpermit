@@ -7,19 +7,21 @@
     "records-nothing": "agree",
     "system-settings-among-the-apps": "agree",
     "the-accessibility-page": "differ",
+    "the-file-panel": "agree",
     "the-screen-recording-page": "agree"
   },
   "date": "2026-12-26",
   "differ": {
     "the-accessibility-page": [
+      "exit",
       "stdout"
     ]
   },
-  "digest": "ad21a424f41b150c813e302c3e6bb198605a6a2851facd68d7aeb9795a3debc5",
+  "digest": "dd0b69c288d198352c9414408a220e0bc759c2cdb205a122218b19492cebf7a2",
   "inputs": {
-    "tests/contract/scene": "49e6c8724ddb74c941349b47d51ee432dfce268210617a93bec66c1162e9a1de",
-    "tests/standins/cua-driver": "a53a7fffc60c9d4885c7baa06183d4de3591aa7f4653c5bc004a49e4430a3c47",
-    "truefit.toml [[standin]]": "6effdfd5aa495b8f41dfec69dadb93822366fd48035a3070cfcf6d217c88096f"
+    "tests/contract/scene": "29d79c209015e9e220c568725f4c9767f51d271f46b7c268b8a2fe2aa27ffc7a",
+    "tests/standins/cua-driver": "67548fbfcd4f18ebe7330b8869426c40738cfb1860ad5084fb52cd6fe58adcb3",
+    "truefit.toml [[standin]]": "e64039b950f03227753bf06e90f097e91c70a7162a1269efa0dcaef722f05bec"
   },
   "target": null,
   "version": "cua-driver 0.86.0"

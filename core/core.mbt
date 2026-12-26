@@ -328,7 +328,7 @@ pub fn Answer::changed(
   permissions : FixedArray[Change],
   admin : String?,
   taking_back : TakingBack,
-  open? : String = "",
+  open~ : String = "",
 ) -> Answer {
   let met = permissions.iter().all(change => change.why == "")
   Changed(app~, permissions~, met~, admin~, taking_back~, open~)

@@ -9,7 +9,10 @@ const GO_TO : String = "GoToWindow"
 ///|
 /// The identifier of the window itself.
 fn Tree::id(self : Tree) -> String {
-  self.nodes.iter().find_first(node => node.parent < 0).map_or("", node => node.id)
+  self.nodes
+  .iter()
+  .find_first(node => node.parent < 0)
+  .map_or("", node => node.id)
 }
 
 ///|
@@ -36,8 +39,7 @@ pub fn Page::under(
   let (window, front) = match
     panels.iter().find_first(panel => panel.1.id() == GO_TO) {
     Some((window, tree)) => (window, tree.go_to(path))
-    None =>
-      (panels[0].0, panels[0].1.panel(self.lang.words(), names, path))
+    None => (panels[0].0, panels[0].1.panel(self.lang.words(), names, path))
   }
   {
     ..self,
@@ -88,7 +90,10 @@ fn Tree::panel(
     .iter()
     .any(node => {
       node.role == "AXStaticText" &&
-      (node.text == file || names.iter().any(name => same_name(node.text, name)))
+      (
+        node.text == file ||
+        names.iter().any(name => same_name(node.text, name))
+      )
     })
   let open = button(nodes, node => node.id == "OKButton")
   // The panel hears keys only through a field of its own.
