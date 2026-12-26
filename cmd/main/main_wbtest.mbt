@@ -342,6 +342,40 @@ test "a command's request holds what its arguments were given, and names one it 
 }
 
 ///|
+test "help answers a command's page, the whole manual or a refusal that names what there is" {
+  let manual = manual()
+  let page = manual.command_help("on")
+  assert_true(page.has_prefix("# `macpermit on`\n"), msg=page)
+  assert_true(page.contains("\nmacpermit on [OPTIONS] <app>\n"), msg=page)
+  for
+    listed in [
+      "\n- `<app>`: The one app: ", "\n- `--accessibility`: Turn on Accessibility: ",
+      "\n- `--screen-recording`: Turn on Screen Recording: ", "\n- `--dry-run`: Answer what would be done; press nothing.\n",
+      "\n- `--json`: ",
+    ] {
+    assert_true(page.contains(listed), msg=page)
+  }
+  let whole = manual.topic_help("all")
+  assert_eq(whole, manual.manual())
+  for command in ["status", "on", "off", "doctor", "help"] {
+    assert_true(whole.contains("\n#### `macpermit \{command}`\n"), msg=command)
+  }
+  let refused = fn(page : () -> String raise @help.Faults) {
+    page() catch {
+      Faults(faults) => faults.join("; ")
+    }
+  }
+  assert_eq(
+    refused(() => manual.command_help("nosuch")),
+    "no command `nosuch`; commands are `status`, `on`, `off`, `doctor`, `help`",
+  )
+  assert_eq(
+    refused(() => manual.topic_help("nosuch")),
+    "no topic `nosuch`; topics are none",
+  )
+}
+
+///|
 test "the manual is whole" {
   @help.check(manual())
 }
