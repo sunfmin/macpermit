@@ -12,6 +12,16 @@
   },
   "loosened": [],
   "kept": [],
+  "kept_spans": [
+    {
+      "suite": "moonbit",
+      "file": "cmd/main/main.mbt",
+      "start": 161,
+      "end": 242,
+      "hash": "de680664995b2214",
+      "reason": "run through the built program: the dispatch to a request and its printed answer by \"doctor answers its findings, exit 0\" and \"on, run for real: the password shows in no process, answer or log\"; the exit code of a run that stopped short by \"a signal midway: the right is given back, the question cancelled, and it is said\"; `help` and a refusal in words by \"a refusal in words is an error and a fix line, a text of several lines as many, the exit code --json's\"; the rest of `main` by \"--version names the binary and its stamped version\" and \"--help answers the manual's index\""
+    }
+  ],
   "measured": {
     "moonbit": {
       "uncovered_lines": 352,
