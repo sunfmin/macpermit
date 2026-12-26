@@ -20,6 +20,14 @@
       "end": 242,
       "hash": "de680664995b2214",
       "reason": "run through the built program: the dispatch to a request and its printed answer by \"doctor answers its findings, exit 0\" and \"on, run for real: the password shows in no process, answer or log\"; the exit code of a run that stopped short by \"a signal midway: the right is given back, the question cancelled, and it is said\"; `help` and a refusal in words by \"a refusal in words is an error and a fix line, a text of several lines as many, the exit code --json's\"; the rest of `main` by \"--version names the binary and its stamped version\" and \"--help answers the manual's index\""
+    },
+    {
+      "suite": "moonbit",
+      "file": "help/markdown.mbt",
+      "start": 102,
+      "end": 135,
+      "hash": "328b3b5bd5c6487f",
+      "reason": "tide-cli's copied library, which its own gate tests in help/help_test.mbt: `links` and `sentence` read topics and `help:` links, and this manual has neither, so a test here would assert nothing of macpermit; the headed file is not edited, as that ends its upgrades"
     }
   ],
   "measured": {
