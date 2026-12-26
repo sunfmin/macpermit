@@ -8,7 +8,7 @@ The pasteboard was the other way. It is worse: every app may read it, clipboard 
 
 A driver that records keeps each call's arguments, so the tool refuses to begin while it records, and asks again right before it types.
 
-The password is typed at most once into a question, and only into one that System Settings itself shows, that names this app and what this run began. A password refused once is not tried again.
+The password is sent on at most once in a question, and only into one that System Settings itself shows, that names this app and what this run began. A password refused once is not tried again.
 
 It is typed four letters at a time, as the driver may run out of time in the middle (`type_text_incomplete`). The field shows a dot for each letter, so each piece is looked for before the next; the count stays in memory and is never told. A field that took a part is emptied, and the emptying read back, before one more try; where that cannot be proved the question is cancelled, not sent on.
 

@@ -39,10 +39,16 @@ source = "docs/adr/0002-the-password-goes-by-stdin.md:5"
 check = ["test on, run for real: the password shows in no process, answer or log"]
 
 [[promise]]
-name = "the-password-is-typed-at-most-once-and-only-for-this"
-says = "The password is typed at most once into a question, and only into one that System Settings itself shows, that names this app and what this run began."
+name = "the-password-is-sent-at-most-once-and-only-for-this"
+says = "The password is sent on at most once in a question, and only into one that System Settings itself shows, that names this app and what this run began."
 source = "docs/adr/0002-the-password-goes-by-stdin.md:11"
 check = ["test a refused password is given once, and the question cancelled", "test a question that changes while the password is fetched does not get it"]
+
+[[promise]]
+name = "each-piece-of-the-password-is-looked-for"
+says = "each piece is looked for before the next; the count stays in memory and is never told"
+source = "docs/adr/0002-the-password-goes-by-stdin.md:13"
+check = ["test a password typed in part is emptied and typed anew, or the question cancelled"]
 
 # Each stand-in of a program the tool drives, with the cases the real program
 # answers (`truefit --help`, "truefit contract"). Each case is a scene of

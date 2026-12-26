@@ -1,0 +1,6 @@
+{
+  "mark": "not",
+  "sentence": "macOS may ask before any change of the page: \"Privacy & Security is trying to modify your system settings\". Its words are of the right `system.preferences` and are the same for every change, so they can name neither the app nor the action.",
+  "source": "docs/adr/0002-the-password-goes-by-stdin.md:15",
+  "why": "it says what macOS shows, not what the tool does"
+}
