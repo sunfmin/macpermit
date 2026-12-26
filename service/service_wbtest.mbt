@@ -231,8 +231,12 @@ async test "a run that ends short closes its file panel" {
 
 ///|
 async test "a run ended while its file panel is still to come closes it" {
-  on_a_mac({ "panel_late": 40 }, mac => {
-    let host = { ..mac.host, limits: { ..mac.host.limits, settle: 60000, }, }
+  // On a fast Mac the panel may be up by then: it goes no further than that.
+  on_a_mac({ "panel_late": 40, "deaf_panel": 1 }, mac => {
+    let host = {
+      ..mac.host,
+      limits: { ..mac.host.limits, settle: 60000, step: 60000, },
+    }
     let mut answer : @core.Answer? = None
     @async.with_timeout_opt(3000, () => {
       answer = Some({ ..mac, host, }.on(screen_recording=true))
