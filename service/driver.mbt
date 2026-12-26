@@ -254,9 +254,10 @@ async fn Driver::calm(self : Driver) -> Unit {
   }
   let start = @async.now()
   let mut before = front()
-  let mut since = start
+  // From after the look: a driver still busy with the key answers late.
+  let mut since = @async.now()
   while @async.now() - since < limits.settle.to_int64() &&
-        @async.now() - start < (limits.step / 3).to_int64() {
+        @async.now() - start < limits.step.to_int64() {
     @async.sleep(limits.pause)
     let now = front()
     if now != before {

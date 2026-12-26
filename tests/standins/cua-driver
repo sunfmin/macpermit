@@ -305,6 +305,9 @@ sub held {
   my $does = $s->{does}{$window}{$index} // '';
   refuse('stale_element_token', 'An attached sheet blocks this element')
     if $window == 8 && $s->{sheet}{go} && $does =~ /^(?:cancel|opened|search)$/;
+  # Also one that is there and not drawn yet.
+  refuse('stale_element_token', 'An attached sheet blocks this element')
+    if $window == 7 && (($s->{sheet} // {})->{kind} // '') eq 'unlock' && $does =~ /^(?:add|panel)$/;
   delete $s->{looks}{$session}{$window};
   return $does;
 }
