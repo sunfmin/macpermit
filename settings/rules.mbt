@@ -257,8 +257,8 @@ fn on_accessibility(
 } {
   match state {
     Absent =>
-      // Once allowed, the entry comes by itself.
-      if past.gave_allow == 0 && past.add < TRIES {
+      // Once the app is chosen, what comes next comes by itself.
+      if past.requested == 0 && past.choose_app == 0 && past.add < TRIES {
         Press(Add)
       } else {
         Wait
@@ -293,7 +293,12 @@ fn on_screen_recording(
   },
 } {
   match state {
-    Absent => if past.add < TRIES { Press(Add) } else { Wait }
+    Absent =>
+      if past.open_file == 0 && past.add < TRIES {
+        Press(Add)
+      } else {
+        Wait
+      }
     _ => if past.toggle == 0 { Press(Toggle) } else { Wait }
   }
 }

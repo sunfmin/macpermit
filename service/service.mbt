@@ -5,7 +5,11 @@ pub async fn handle(
   request : @core.Request,
   host~ : Host = Host::here(),
 ) -> @core.Answer {
-  let driver = { host, session: "\{@core.binary}-\{@async.now()}", }
+  let driver = {
+    host,
+    session: "\{@core.binary}-\{@async.now()}",
+    found: None,
+  }
   let answer = try {
     match request {
       Doctor =>

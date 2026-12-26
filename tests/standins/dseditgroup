@@ -1,0 +1,14 @@
+#!/usr/bin/perl
+# Stands in for macOS's `dseditgroup -o checkmember -m <user> admin`: whether
+# MACPERMIT_STANDIN's user is an administrator.
+use strict;
+use warnings;
+use JSON::PP;
+die "dseditgroup stand-in: @ARGV\n" unless "@ARGV" =~ /^-o checkmember -m (\S+) admin$/;
+my $user = $1;
+my $file = $ENV{MACPERMIT_STANDIN} or die "MACPERMIT_STANDIN is not set\n";
+open(my $in, '<', $file) or die "state: $!\n";
+my $s = JSON::PP->new->utf8->decode(do { local $/; <$in> });
+if ($s->{admin}) { print "yes $user is a member of admin\n"; exit 0 }
+print "no $user is NOT a member of admin\n";
+exit 67;

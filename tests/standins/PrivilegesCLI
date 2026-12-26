@@ -1,0 +1,27 @@
+#!/usr/bin/perl
+# Stands in for SAP Privileges' command line: makes MACPERMIT_STANDIN's user
+# an administrator (`--add --reason <why>`) or a standard user (`--remove`).
+use strict;
+use warnings;
+use Fcntl qw(:flock);
+use JSON::PP;
+my $json = JSON::PP->new->utf8->canonical;
+my $file = $ENV{MACPERMIT_STANDIN} or die "MACPERMIT_STANDIN is not set\n";
+my $refused = ($ENV{TRUEFIT_FAULT} // '') eq 'refused';
+open(my $lock, '>', "$file.lock") or die "lock: $!\n";
+flock($lock, LOCK_EX);
+open(my $in, '<', $file) or die "state: $!\n";
+my $s = $json->decode(do { local $/; <$in> });
+close $in;
+push @{ $s->{log} }, { program => 'PrivilegesCLI', argv => [@ARGV] };
+my $code = 0;
+if (@ARGV == 3 && $ARGV[0] eq '--add' && $ARGV[1] eq '--reason' && $ARGV[2] ne '') {
+  if ($refused || $s->{faults}{no_admin}) { $code = 1 } else { $s->{admin} = 1 }
+} elsif ("@ARGV" eq '--remove') {
+  if ($s->{faults}{stays_admin}) { $code = 1 } else { $s->{admin} = 0 }
+} else { $code = 1 }
+open(my $out, '>', "$file.new") or die "state: $!\n";
+print $out $json->encode($s);
+close $out;
+rename "$file.new", $file;
+exit $code;

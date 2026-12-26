@@ -41,6 +41,9 @@ async fn Driver::window(
   self : Driver,
   permission : @settings.Permission,
 ) -> (Int32, Int32) {
+  if self.found is Some((page, pid, window)) && page == permission {
+    return (pid, window)
+  }
   guard self.settings() is Some(pid) else {
     raise Failed("System Settings does not run")
   }
@@ -58,6 +61,7 @@ async fn Driver::window(
       "System Settings shows no window titled as this page is in English or Simplified Chinese; it shows \{if titles == "" { "none" } else { titles }}",
     )
   }
+  self.found = Some((permission, pid, window.id))
   (pid, window.id)
 }
 
@@ -70,6 +74,10 @@ async fn Driver::page(
   path : String,
 ) -> @page.Page {
   let (pid, window) = self.window(permission)
+  errdefer {
+    // It may be another window by now, or another page in it.
+    self.found = None
+  }
   let tree = self.call("get_window_state", {
     "pid": Json::number(pid.to_double()),
     "window_id": Json::number(window.to_double()),
@@ -210,6 +218,8 @@ async fn Run::give(
   if self.driver.records() {
     raise Failed("Cua Driver began to record: the password was not given")
   }
+  // Looked for again: whose window it is counts here.
+  self.driver.found = None
   let now = self.driver.page(permission, self.names, self.app.path)
   guard @settings.decide(permission, wanted, now.sight, past) is Give(asked) &&
     asked == action &&
@@ -226,15 +236,25 @@ async fn Run::give(
 }
 
 ///|
-/// Sends the question on its way, once the password is in its field.
+/// Sends the question on its way, once the password is in its field. A
+/// driver that sent nothing is asked again; a key that was sent is not.
 async fn Run::submit(
   self : Run,
   permission : @settings.Permission,
   action : @settings.Action,
 ) -> Unit {
-  let page = self.driver.page(permission, self.names, self.app.path)
-  if page.sight is Question(action=asked, touch=false) && asked == action {
-    self.driver.enter(page.secure)
+  for tries = 5; ; tries = tries - 1 {
+    let page = self.driver.page(permission, self.names, self.app.path)
+    guard page.sight is Question(action=asked, touch=false) && asked == action else {
+      return
+    }
+    return self.driver.enter(page.secure) catch {
+      NotSent(..) if tries > 1 => {
+        @async.sleep(self.host().limits.pause)
+        continue
+      }
+      error => raise error
+    }
   }
 }
 
@@ -251,6 +271,7 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
   let mut last : @settings.Sight? = None
   let mut since = start
   let mut trouble = ""
+  let mut pressed : (@settings.Control, Int64)? = None
   for ;; {
     let now = @async.now()
     if now - start > limits.change.to_int64() {
@@ -314,10 +335,16 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
         }
         since = @async.now()
       }
+      // What a press opens may come late: the same is not pressed again at once.
+      Press(control) if pressed is Some((before, at)) &&
+        before == control &&
+        !(control is Ok) &&
+        now - at < limits.settle.to_int64() => ()
       Press(control) =>
         try {
           if self.press(permission, page, control) {
             past = past.pressed(control)
+            pressed = Some((control, now))
             went.did.push(deed(control))
             if control == Later {
               went.restart = true
@@ -371,7 +398,9 @@ async fn Run::settle(self : Run, went : Went) -> Unit noraise {
     } else {
       Some(state_on(page, self.names))
     }
-    if halted || page.leave == "" || page.sight is (Bare(..) | Foreign) {
+    if page.leave == "" ||
+      page.sight is Bare(..) ||
+      (halted && !(page.sight is Foreign)) {
       break
     }
     let action = if page.sight is Menu(..) { "cancel" } else { "press" }

@@ -27,7 +27,11 @@ async fn Host::doctor(self : Host) -> Array[@core.Finding] {
           )
         }
       }
-      let driver = { host: self, session: "\{@core.binary}-doctor", }
+      let driver = {
+        host: self,
+        session: "\{@core.binary}-doctor",
+        found: None,
+      }
       if runs && (driver.records() catch { _ => false }) {
         find(
           "Cua Driver is recording: `on` and `off` refuse, as a recording keeps what is typed",

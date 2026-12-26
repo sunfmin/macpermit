@@ -4,6 +4,8 @@
 priv struct Driver {
   host : Host
   session : String
+  /// The System Settings window last found, and the page it was found for.
+  mut found : (@settings.Permission, Int32, Int32)?
 }
 
 ///|

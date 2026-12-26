@@ -1,0 +1,24 @@
+#!/usr/bin/perl
+# Stands in for macOS's `open -g <a page of System Settings>`: the page
+# MACPERMIT_STANDIN's System Settings shows from then on.
+use strict;
+use warnings;
+use Fcntl qw(:flock);
+use JSON::PP;
+my $json = JSON::PP->new->utf8->canonical;
+my $file = $ENV{MACPERMIT_STANDIN} or die "MACPERMIT_STANDIN is not set\n";
+open(my $lock, '>', "$file.lock") or die "lock: $!\n";
+flock($lock, LOCK_EX);
+open(my $in, '<', $file) or die "state: $!\n";
+my $s = $json->decode(do { local $/; <$in> });
+close $in;
+push @{ $s->{log} }, { program => 'open', argv => [@ARGV] };
+my ($page) = "@ARGV" =~ /^-g x-apple\.systempreferences:com\.apple\.preference\.security\?Privacy_(\w+)$/;
+my %pages = (Accessibility => 'acc', ScreenCapture => 'scr');
+my $known = $page && $pages{$page};
+$s->{page} = $known if $known;
+open(my $out, '>', "$file.new") or die "state: $!\n";
+print $out $json->encode($s);
+close $out;
+rename "$file.new", $file;
+exit($known ? 0 : 1);

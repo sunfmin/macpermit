@@ -1,0 +1,305 @@
+#!/usr/bin/perl
+# Stands in for Cua Driver 0.86.0 and, behind it, for the two pages of System
+# Settings on macOS 27, with invented apps. What it knows is the JSON file
+# MACPERMIT_STANDIN names; each call is written down in its `log`, a secret
+# only as `right` or `wrong`. As awkward as the real one: a token lasts until
+# the session's next look, a menu or a sheet comes late, a question's user
+# name may be empty. `faults` holds how often each failure is still to come.
+use strict;
+use warnings;
+use utf8;
+use Fcntl qw(:flock);
+use JSON::PP;
+use Digest::SHA qw(sha256_hex);
+use Encode qw(decode_utf8 encode_utf8);
+
+my $json = JSON::PP->new->utf8->canonical->allow_nonref;
+my $file = $ENV{MACPERMIT_STANDIN} or die "MACPERMIT_STANDIN is not set\n";
+open(my $lock, '>', "$file.lock") or die "lock: $!\n";
+flock($lock, LOCK_EX);
+open(my $in, '<', $file) or die "state: $!\n";
+my $s = $json->decode(do { local $/; <$in> });
+close $in;
+
+sub keep {
+  open(my $out, '>', "$file.new") or die "state: $!\n";
+  print $out $json->encode($s);
+  close $out;
+  rename "$file.new", $file;
+}
+sub answer { keep(); print $json->encode($_[0]), "\n"; exit($_[1] // 0) }
+sub refuse {
+  answer({ status => 'refused', refusal => { code => $_[0], message => $_[1] } }, 1);
+}
+sub fault {
+  my $left = $s->{faults}{ $_[0] } // 0;
+  $s->{faults}{ $_[0] } = $left - 1 if $left > 0;
+  return $left != 0;
+}
+
+my @argv = map { decode_utf8($_) } @ARGV;
+push @{ $s->{log} }, { program => 'cua-driver', argv => [@argv] };
+my $down = ($ENV{TRUEFIT_FAULT} // '') eq 'down';
+
+if ("@argv" eq 'permissions status --json') {
+  answer({
+    daemon_running   => $down ? JSON::PP::false : JSON::PP::true,
+    accessibility    => ($s->{faults}{no_permission} // 0) || $down ? JSON::PP::false : JSON::PP::true,
+    screen_recording => $down ? JSON::PP::false : JSON::PP::true,
+  });
+}
+die "cua-driver stand-in: @argv\n" unless @argv == 2 && $argv[0] eq 'call';
+if ($down) { keep(); print STDERR "daemon is not running\n"; exit 1 }
+
+my $tool = $argv[1];
+my $args = $json->decode(do { local $/; <STDIN> });
+my $session = $args->{session} // die "no session\n";
+my $said = {%$args};
+if ($tool eq 'type_text') {
+  $said->{text} = sha256_hex(encode_utf8($args->{text})) eq $s->{secret} ? 'right' : 'wrong';
+}
+@{ $s->{log}[-1] }{qw(tool args)} = ($tool, $said);
+
+my %words = (
+  en => {
+    acc => 'System & App Protection Override', scr => 'Screen & System Audio Recording',
+    add => 'Add', remove => 'Remove', cancel => 'Cancel', recent => 'Recently Requested',
+    choose_app => 'Choose App…', choose => 'Choose Apps for “%s” to Control',
+    all => 'Override System Protections', some => 'Choose Apps',
+    review => 'Your Mac will not be able to protect your data from “%s”.', ok => 'OK, ',
+    allow => 'Allow System & App Protection Override', use => 'Use Password…',
+    ask_allow => 'Allow “%s” to override system protections so it can control your Mac and apps?',
+    ask_remove => 'Remove “%s” from System & App Protection Override?',
+    quit_on => '“%s” may not be able to record the contents of your screen until it is quit.',
+    quit_off => '“%s” will be able to record the contents of your screen until it is quit.',
+    full => 'Control your entire Mac and all apps',
+  },
+  zh => {
+    acc => '系统与App保护覆盖', scr => '录屏与系统录音',
+    add => '添加', remove => '移除', cancel => '取消', recent => '最近请求',
+    choose_app => '选取App…', choose => '选取“%s”可控制的App',
+    all => '覆盖系统保护', some => '选取App',
+    review => 'Mac将无法保护你的数据不被“%s”访问。', ok => '好，',
+    allow => '允许系统与App保护覆盖', use => '使用密码…',
+    ask_allow => '要允许“%s”覆盖系统保护以控制Mac和App吗？',
+    ask_remove => '从“系统与App保护覆盖”移除“%s”？',
+    quit_on => '“%s”将无法录制屏幕内容，直至退出。',
+    quit_off => '“%s”将可录制屏幕内容，直至退出。',
+    full => '控制整台Mac和所有App',
+  },
+  fr => { acc => 'Remplacement de la protection', scr => 'Enregistrement', add => 'Ajouter',
+    remove => 'Supprimer', full => 'Tout' },
+);
+my $w = $words{ $s->{lang} };
+my $page = $s->{page};
+
+# The window as elements, each with what pressing it does.
+my (@elements, @seen, %does);
+sub el {
+  my ($parent, $role, $does, %more) = @_;
+  my $index = @elements;
+  push @elements, { element_index => $index, role => $role, enabled => JSON::PP::true, %more,
+    ($parent >= 0 ? (parent_index => $parent) : ()) };
+  $does{$index} = $does if $does;
+  return $index;
+}
+sub button { my ($parent, $label, $does, %more) = @_; el($parent, 'AXButton', $does, label => $label, %more) }
+sub seen { push @seen, { parent_index => $_[0], role => 'AXStaticText', value => $_[1], label => $_[1] } }
+
+sub draw {
+  my $window = el(-1, 'AXWindow', undef, automation_id => 'Main', label => $w->{$page});
+  if ($page eq 'acc') {
+    for my $i (0 .. $#{ $s->{acc} }) {
+      my $app = $s->{acc}[$i];
+      my $row = el($window, 'AXRow', "row $i",
+        selected => ($s->{chosen} // -1) == $i ? JSON::PP::true : JSON::PP::false);
+      el($row, 'AXStaticText', undef, automation_id => "$app->{name}_Title", label => $app->{name}, value => $app->{name});
+      button($row, "Details for “$app->{name}”", undef, automation_id => "$app->{name}_Details");
+      el($row, 'AXStaticText', undef, label => $app->{detail}, value => $app->{detail});
+    }
+    my $add = el($window, 'AXMenuButton', 'add', automation_id => 'plus', label => $w->{add});
+    if ($s->{menu}) {
+      my $menu = el($add, 'AXMenu', 'close');
+      el($menu, 'AXMenuItem', undef, label => $w->{recent}, enabled => JSON::PP::false);
+      el($menu, 'AXMenuItem', "recent $_", label => $s->{recent}[$_]) for 0 .. $#{ $s->{recent} };
+      el($menu, 'AXMenuItem', 'panel', label => $w->{choose_app});
+    }
+    button($window, $w->{remove}, 'remove', enabled => defined $s->{chosen} ? JSON::PP::true : JSON::PP::false);
+  } else {
+    for my $list ('scr', 'audio') {
+      for my $i (0 .. $#{ $s->{$list} }) {
+        my $app = $s->{$list}[$i];
+        el($window, 'AXCheckBox', "$list $i", automation_id => "$app->{name}_Toggle",
+          value => $app->{on} ? '1' : '0');
+      }
+      button($window, $w->{add}, $list eq 'scr' ? 'panel' : undef);
+      button($window, $w->{remove}, undef, enabled => JSON::PP::false);
+    }
+  }
+  my $sheet = $s->{sheet} or return;
+  if (($sheet->{late} // 0) > 0) { $sheet->{late}--; return }
+  my $kind = $sheet->{kind};
+  my $name = $sheet->{name} // '';
+  my $id = $kind eq 'panel' ? 'open-panel' : '';
+  my $in = el($window, 'AXSheet', undef, automation_id => $id);
+  if ($kind eq 'foreign') {
+    seen($in, 'A profile wants to manage this Mac.');
+    button($in, 'Allow', 'never');
+    button($in, $w->{cancel}, 'never');
+  } elsif ($kind eq 'choose') {
+    seen($in, sprintf $w->{choose}, $name);
+    button($in, $w->{all}, 'all');
+    button($in, $w->{some}, 'never');
+    button($in, $w->{cancel}, 'cancel');
+  } elsif ($kind eq 'review') {
+    seen($in, sprintf $w->{review}, $name);
+    button($in, "$w->{ok}$_", 'ok') for 1 .. $sheet->{left};
+    button($in, $w->{allow}, 'allow', enabled => $sheet->{left} ? JSON::PP::false : JSON::PP::true);
+    button($in, $w->{cancel}, 'cancel');
+  } elsif ($kind eq 'question') {
+    seen($in, sprintf $w->{"ask_$sheet->{action}"}, $name);
+    if ($sheet->{touch}) {
+      button($in, $w->{use}, 'use');
+    } else {
+      el($in, 'AXTextField', 'user', value => $sheet->{user});
+      el($in, 'AXTextField', 'secure', subrole => 'AXSecureTextField', value => $sheet->{typed} ? '•••' : '');
+    }
+    button($in, $w->{cancel}, 'cancel');
+  } elsif ($kind eq 'quit') {
+    seen($in, sprintf $w->{ $sheet->{on} ? 'quit_on' : 'quit_off' }, $name);
+    button($in, 'Quit & Reopen', 'never', automation_id => 'action-button-1');
+    button($in, 'Later', 'cancel', automation_id => 'action-button-2');
+  } elsif ($kind eq 'panel') {
+    button($in, 'Open', 'opened', automation_id => 'OKButton', enabled => $sheet->{path} ? JSON::PP::true : JSON::PP::false);
+    button($in, $w->{cancel}, 'cancel', automation_id => 'CancelButton');
+    if ($sheet->{go}) {
+      my $go = el($in, 'AXSheet', undef, automation_id => 'GoToWindow');
+      el($go, 'AXTextField', 'path', automation_id => 'PathTextField', value => $sheet->{typing} // '');
+      button($go, '', 'leave_go');
+    }
+  }
+}
+
+my $me = `/usr/bin/id -un`;
+chomp $me;
+sub ask {
+  my ($action, $name) = @_;
+  return $s->{sheet} = { kind => 'foreign' } if fault('foreign');
+  $name = $s->{others_name} if fault('other_app');
+  $s->{sheet} = { kind => 'question', action => $action, name => $name, late => 1,
+    touch => fault('touch') ? 1 : 0, user => fault('empty_user') ? '' : $me };
+}
+sub base { my ($name) = $_[0] =~ m{([^/]+?)(?:\.app)?/*$}; return $name }
+
+sub press {
+  my ($does) = @_;
+  my $sheet = $s->{sheet};
+  if ($does eq 'add') { $s->{menu} = 1 unless fault('lost_add') }
+  elsif ($does eq 'close') { $s->{menu} = 0 }
+  elsif ($does =~ /^recent (\d+)$/) {
+    $s->{menu} = 0;
+    $s->{sheet} = { kind => 'choose', name => $s->{recent}[$1], late => 1 };
+  }
+  elsif ($does eq 'panel') { $s->{menu} = 0; $s->{sheet} = { kind => 'panel', late => 1 } }
+  elsif ($does =~ /^row (\d+)$/) { $s->{chosen} = $1 }
+  elsif ($does eq 'remove') { ask('remove', $s->{acc}[ $s->{chosen} ]{name}) }
+  elsif ($does =~ /^(scr|audio) (\d+)$/) {
+    my $app = $s->{$1}[$2];
+    $app->{on} = $app->{on} ? 0 : 1;
+    $s->{sheet} = { kind => 'quit', name => $app->{name}, on => $app->{on}, late => 3 };
+  }
+  elsif ($does eq 'all') { $s->{sheet} = { kind => 'review', name => $sheet->{name}, left => 5 } }
+  elsif ($does eq 'ok') { $sheet->{left}-- }
+  elsif ($does eq 'allow') { ask('allow', $sheet->{name}) }
+  elsif ($does eq 'use') { $sheet->{touch} = 0 }
+  elsif ($does eq 'cancel') { $s->{sheet} = undef }
+  elsif ($does eq 'leave_go') { $sheet->{go} = 0 }
+  elsif ($does eq 'opened') {
+    my $name = base($sheet->{path});
+    if ($page eq 'acc') { $s->{sheet} = { kind => 'choose', name => $name } }
+    else {
+      push @{ $s->{scr} }, { name => $name, on => 1 };
+      $s->{sheet} = { kind => 'quit', name => $name, on => 1, late => 1 };
+    }
+  }
+  elsif ($does eq 'never') { $s->{wrong_press} = 1 }
+}
+sub submit {
+  my $sheet = $s->{sheet};
+  my $right = ($sheet->{typed} // '') eq 'right' && $sheet->{user} eq $me && $s->{admin};
+  push @{ $s->{submitted} }, $right ? 'right' : 'wrong';
+  if (!$right) { $sheet->{typed} = ''; return }
+  if ($sheet->{action} eq 'allow') {
+    push @{ $s->{acc} }, { name => $sheet->{name}, detail => $w->{full} };
+  } else {
+    splice @{ $s->{acc} }, $s->{chosen}, 1;
+    $s->{chosen} = undef;
+  }
+  $s->{sheet} = undef;
+}
+
+# What a token stands for now; refused as the real one refuses an old one.
+sub held {
+  my $token = $args->{element_token} // '';
+  my ($look, $index) = $token =~ /^s(\d+):(\d+)$/ or refuse('invalid_element_token', 'no such token');
+  refuse('stale_element_token', 'the window was read again since')
+    if fault('stale') || $look != ($s->{looks}{$session} // -1);
+  refuse('user_busy', 'the user is typing') if fault('user_busy');
+  my $does = $s->{does}{$index} // '';
+  $s->{looks}{$session} = -1;
+  return $does;
+}
+
+if ($tool eq 'list_apps') {
+  answer({ apps => [ @{ $s->{apps} }, { bundle_id => 'com.apple.systempreferences', name => 'System Settings',
+    launch_path => '/System/Applications/System Settings.app', pid => 4242,
+    running => $page ? JSON::PP::true : JSON::PP::false } ] });
+}
+if ($tool eq 'list_windows') {
+  my @windows = $page ? ({ window_id => 7, pid => 4242, app_name => 'System Settings', title => $w->{$page} }) : ();
+  push @windows, { window_id => 8, pid => 4242, app_name => 'System Settings', title => 'Open' }
+    if $s->{sheet} && $s->{sheet}{kind} eq 'panel';
+  answer({ windows => \@windows });
+}
+if ($tool eq 'get_recording_state') {
+  my $on = $s->{recording} ? JSON::PP::true : JSON::PP::false;
+  $s->{recording} = 1 if fault('starts_recording');
+  answer({ enabled => $on, recording => $on });
+}
+if ($tool eq 'end_session') { answer({ ended => JSON::PP::true }) }
+if ($tool eq 'get_window_state') {
+  if (fault('hang')) { keep(); flock($lock, LOCK_UN); sleep 30; exit 1 }
+  draw();
+  my $look = $s->{look} = ($s->{look} // 0) + 1;
+  $s->{looks}{$session} = $look;
+  $s->{does} = \%does;
+  $_->{element_token} = "s$look:$_->{element_index}" for @elements;
+  answer({ window_title => $w->{$page}, truncated => JSON::PP::false, elements => \@elements, observations => \@seen });
+}
+if ($tool eq 'click') { my $does = held(); press($does); answer({ status => 'ok' }) }
+if ($tool eq 'set_value') {
+  my $does = held();
+  $s->{sheet}{user} = $args->{value} if $does eq 'user';
+  $s->{sheet}{typing} = $args->{value} if $does eq 'path';
+  answer({ status => 'ok' });
+}
+if ($tool eq 'type_text') {
+  $s->{wrong_press} = 1 unless held() eq 'secure';
+  $s->{sheet}{typed} = $said->{text};
+  answer({ status => 'ok', message => 'typed ' . length($args->{text}) . ' char(s)' });
+}
+if ($tool eq 'press_key') {
+  my $front = ($args->{delivery_mode} // '') eq 'foreground';
+  if ($args->{key} eq 'g' && $front && "@{ $args->{modifiers} }" eq 'cmd shift' && $args->{window_id} == 8) {
+    $s->{sheet}{go} = 1;
+    answer({ status => 'ok' });
+  }
+  my $does = held();
+  if ($does eq 'secure') { submit() }
+  elsif ($does eq 'path' && $front) {
+    $s->{sheet}{go} = 0;
+    $s->{sheet}{path} = $s->{sheet}{typing} if -d $s->{sheet}{typing};
+  }
+  answer({ status => 'ok' });
+}
+die "cua-driver stand-in: no tool $tool\n";
