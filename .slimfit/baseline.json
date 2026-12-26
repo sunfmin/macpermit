@@ -1,16 +1,24 @@
 {
   "suites": {
     "moonbit": {
-      "prod_lines": 1759,
-      "test_lines": 305,
-      "tests": 20,
+      "prod_lines": 5322,
+      "test_lines": 1466,
+      "tests": 63,
       "failures": 0,
       "test_seconds": 3.751,
-      "covered_lines": 324,
+      "covered_lines": 1616,
       "uncovered_lines": 352
     }
   },
-  "loosened": [],
+  "loosened": [
+    {
+      "suite": "moonbit",
+      "metric": "survived_mutants",
+      "from": 0.0,
+      "to": 1.0,
+      "reason": "help/help.mbt:645:8, !self.args.is_empty() replaced with true in Help::whole, is equivalent for every manual check accepts: Help::new always adds the shared flag --json, so args is empty only where a tool declares --json by hand on a command, which check refuses"
+    }
+  ],
   "kept": [],
   "kept_files": [
     {
@@ -66,8 +74,8 @@
   ],
   "measured": {
     "moonbit": {
-      "uncovered_lines": 352,
-      "test_seconds": 3.751
+      "uncovered_lines": 368,
+      "test_seconds": 119.427
     }
   }
 }

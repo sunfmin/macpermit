@@ -360,6 +360,15 @@ test "help answers a command's page, the whole manual or a refusal that names wh
   for command in ["status", "on", "off", "doctor", "help"] {
     assert_true(whole.contains("\n#### `macpermit \{command}`\n"), msg=command)
   }
+  // The flag every command takes is listed once, on the tool's own page, and a
+  // line before the commands says each takes it.
+  assert_eq(whole.split("\n- `--json`: ").count(), 2)
+  assert_true(
+    whole.contains(
+      "\n## Commands\n\nEach command takes the arguments of `macpermit` above too; ",
+    ),
+    msg=whole,
+  )
   let refused = fn(page : () -> String raise @help.Faults) {
     page() catch {
       Faults(faults) => faults.join("; ")
