@@ -349,6 +349,75 @@ async test "a question about anything else stops the run, nothing pressed" {
 }
 
 ///|
+async test "a driver that typed nothing is asked once more, one that broke off is not" {
+  let refused = "Cua Driver would not type into the password field, no key was sent: target_focus_unconfirmed"
+  let broke = "Cua Driver failed to type into the password field: typing_interrupted"
+  for
+    one in [
+      ("unfocused", 1, "", 2),
+      ("unfocused", 2, refused, 2),
+      ("interrupted", 1, broke, 1),
+    ] {
+    let (fault, times, why, typed) = one
+    on_a_mac(
+      {
+        "faults": Json::object(
+          Map([
+            (fault, Json::number(times.to_double())),
+            ("touch", 1),
+            ("empty_user", 1),
+          ]),
+        ),
+      },
+      mac => {
+        let answer = mac.on(accessibility=true)
+        assert_eq(change(answer).why, why)
+        assert_eq(mac.mac.times(tool="type_text"), typed)
+        assert_eq(mac.mac.state()["sheet"], Json::null())
+        assert_eq(mac.mac.state()["admin"], 0)
+        mac.clean(answer)
+      },
+    )
+  }
+}
+
+///|
+async test "a file panel whose Add is lost is pressed again" {
+  on_a_mac({ "faults": { "lost_open": 1 } }, mac => {
+    let answer = mac.on(screen_recording=true)
+    assert_eq((change(answer).why, change(answer).after), ("", "on"))
+    assert_true(change(answer).saw.is_empty())
+    mac.clean(answer)
+  })
+}
+
+///|
+async test "an app that the closed file panel did not add is told so, with what was seen" {
+  on_a_mac({ "faults": { "adds_nothing": 1 } }, mac => {
+    let host = { ..mac.host, limits: { ..mac.host.limits, step: 3000, }, }
+    let answer = { ..mac, host, }.on(screen_recording=true)
+    let one = change(answer)
+    assert_true(
+      one.why.contains(
+        "the file panel took the app and closed, and the list still lacks it",
+      ),
+    )
+    // The question that stood there before the run is not told as its own.
+    assert_true(
+      one.why.contains("macOS asks something in a window of SecurityAgent"),
+    )
+    assert_false(one.why.contains("universalAccessAuthWarn"))
+    assert_true(
+      one.saw.iter().any(line => line.contains("a file panel, the app chosen")),
+    )
+    assert_true(
+      one.saw[one.saw.length() - 1].contains("the list, the app absent"),
+    )
+    mac.clean(answer)
+  })
+}
+
+///|
 async test "a refused password is given once, and the question cancelled" {
   on_a_mac({}, password="Orchard-8", mac => {
     let answer = mac.on(accessibility=true)

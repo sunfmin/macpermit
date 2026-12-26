@@ -174,6 +174,8 @@ pub(all) struct Change {
   /// Read from the page again after the last step.
   after : String
   did : FixedArray[String]
+  /// Where it fell short, each thing the page showed and when.
+  saw : FixedArray[String]
   allows : FixedArray[String]
   restart : Bool
   why : String

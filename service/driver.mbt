@@ -9,6 +9,8 @@ priv struct Driver {
   /// The windows of a file panel that was up before this run: never read as
   /// this run's, never pressed.
   mut left : Array[Int32]
+  /// The windows in which macOS itself asked something before this run.
+  mut asked : Array[Int32]
 }
 
 ///|
@@ -24,6 +26,7 @@ priv struct Listed {
 /// A window as the driver lists it.
 priv struct Window {
   id : Int32
+  app : String
   title : String
 }
 
@@ -31,6 +34,25 @@ priv struct Window {
 /// The driver sent nothing, and why: `code` is its own.
 priv suberror NotSent {
   NotSent(code~ : String, message~ : String)
+}
+
+///|
+/// The driver failed, and may have sent something: `code` is its own, empty
+/// where it gave none.
+priv suberror Broke {
+  Broke(tool~ : String, code~ : String, exit~ : Int32)
+}
+
+///|
+/// `code` where it reads as one: a driver's words are never carried on in
+/// its place, as they may hold what it was given.
+fn code_of(code : String) -> String {
+  if code.length() <= 64 &&
+    code.iter().all(c => c is ('a'..<='z' | '0'..<='9' | '_')) {
+    code
+  } else {
+    ""
+  }
 }
 
 ///|
@@ -85,14 +107,24 @@ async fn Driver::call(
     _ =>
       raise Failed("Cua Driver's `\{tool}` answered no JSON, exit \{ran.code}")
   }
-  if answer is Object(fields) && fields.get("refusal") is Some(Object(refusal)) {
+  guard answer is Object(fields) else {
+    raise Broke(tool~, code="", exit=ran.code)
+  }
+  if fields.get("refusal") is Some(Object(refusal)) {
     raise NotSent(
-      code=text(refusal.get("code")),
+      code=code_of(text(refusal.get("code"))),
       message=text(refusal.get("message")),
     )
   }
+  // A second way it refuses, with no `refusal`: its code stands on top.
+  if fields.get("dispatched") is Some(False) {
+    raise NotSent(
+      code=code_of(text(fields.get("code"))),
+      message=text(fields.get("message")),
+    )
+  }
   if ran.code != 0 {
-    raise Failed("Cua Driver's `\{tool}` failed, exit \{ran.code}")
+    raise Broke(tool~, code=code_of(text(fields.get("code"))), exit=ran.code)
   }
   answer
 }
@@ -116,6 +148,7 @@ async fn Driver::windows(self : Driver, pid? : Int32) -> Array[Window] {
   }
   items(self.call("list_windows", args), "windows").map(window => {
     id: whole(window.get("window_id")),
+    app: text(window.get("app_name")),
     title: text(window.get("title")),
   })
 }
@@ -195,7 +228,8 @@ async fn Driver::key_in_front(
 ///|
 /// Types `secret` into the field `token`. The secret goes over the pipe to
 /// `cua-driver`'s stdin and its private socket, and nothing the driver
-/// answers is carried on: its words count the letters.
+/// answers is carried on but its code: its words count the letters.
+/// `NotSent` where it says that no key was sent.
 async fn Driver::type_secret(
   self : Driver,
   token : String,
@@ -208,9 +242,19 @@ async fn Driver::type_secret(
       "literal": Json::boolean(true),
     }),
   ) catch {
-    NotSent(code~, ..) =>
-      raise Failed("Cua Driver would not type into the password field: \{code}")
-    _ => raise Failed("Cua Driver failed to type into the password field")
+    NotSent(code~, ..) => raise NotSent(code~, message="")
+    Broke(code~, exit~, ..) => {
+      let code = if code == "" || code.contains(secret) || secret.contains(code) {
+        "exit \{exit}, with no code"
+      } else {
+        code
+      }
+      raise Failed("Cua Driver failed to type into the password field: \{code}")
+    }
+    _ =>
+      raise Failed(
+        "Cua Driver failed to type into the password field: it gave no answer that can be read",
+      )
   }
 }
 

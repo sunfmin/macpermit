@@ -18,6 +18,8 @@ priv struct Went {
   before : @settings.State
   mut after : @settings.State?
   did : Array[String]
+  /// Each thing the page showed, with the seconds since the run began on it.
+  saw : Array[String]
   mut restart : Bool
   mut why : String
   /// What is still open on the page, which this run did not close.
@@ -90,6 +92,7 @@ fn Window::is_page(self : Window) -> Bool {
 /// Remembers a file panel that is up before this run does anything: it is
 /// another's, read around and left as it is.
 async fn Driver::notice(self : Driver) -> Unit {
+  self.asked = self.asking().map(window => window.id)
   guard self.settings() is Some(pid) else { return }
   let windows = self
     .windows(pid~)
@@ -97,6 +100,31 @@ async fn Driver::notice(self : Driver) -> Unit {
     .filter(window => !window.is_page())
     .collect()
   self.left = self.panels(pid, windows).map(panel => panel.0)
+}
+
+///|
+/// The windows in which macOS itself asks something, outside System
+/// Settings: they are named, never read or pressed.
+async fn Driver::asking(self : Driver) -> Array[Window] {
+  let askers = [
+    "SecurityAgent", "universalAccessAuthWarn", "coreautha", "coreauthd", "UserNotificationCenter",
+  ]
+  self.windows().iter().filter(window => askers.contains(window.app)).collect()
+}
+
+///|
+/// What macOS began to ask elsewhere since this run began, for the answer
+/// of a run that stops; empty for nothing.
+async fn Driver::asks_elsewhere(self : Driver) -> String {
+  let asking = self.asking() catch {
+    NotSent(..) | Broke(..) => []
+    error => raise error
+  }
+  match asking.iter().find_first(window => !self.asked.contains(window.id)) {
+    Some(window) =>
+      "; macOS asks something in a window of \{window.app}\{if window.title == "" { "" } else { ", “\{window.title}”" }}, which this run neither read nor pressed"
+    None => ""
+  }
 }
 
 ///|
@@ -159,6 +187,8 @@ fn said(error : Error) -> String {
   match error {
     Failed(why) => why
     Elsewhere(why) => why
+    Broke(tool~, code~, exit~) =>
+      "Cua Driver's `\{tool}` failed, exit \{exit}\{if code == "" { "" } else { ": " + code }}"
     NotSent(code~, message~) => "Cua Driver refused: \{message} (\{code})"
     @page.Unreadable(why) => why
     error => error.to_string()
@@ -228,6 +258,33 @@ fn state_on(page : @page.Page, names : FixedArray[String]) -> @settings.State {
 }
 
 ///|
+/// What `sight` is called in the answer.
+fn shown(sight : @settings.Sight) -> String {
+  match sight {
+    Bare(state~, ..) => "the list, the app \{@core.state_name(state)}"
+    Menu(..) => "the menu of Add"
+    Choose => "the choice between full control and chosen apps"
+    Review(left~) => "the review of what it allows, \{left} to confirm"
+    Question(touch~, ..) =>
+      if touch {
+        "the question, by Touch ID"
+      } else {
+        "the question, by password"
+      }
+    Restart => "the sheet about quitting the app"
+    Panel(ready~) =>
+      if ready {
+        "a file panel, the app chosen"
+      } else {
+        "a file panel"
+      }
+    GoTo(..) => "the file panel's Go to Folder"
+    Blank => "a sheet still empty"
+    Foreign => "a question this run does not know"
+  }
+}
+
+///|
 /// What pressing `control` is called in the answer.
 fn deed(control : @settings.Control) -> String {
   match control {
@@ -251,10 +308,10 @@ fn deed(control : @settings.Control) -> String {
 
 ///|
 /// How long the same control is not pressed again. What `Add` opens may be
-/// slow, the file panel being another process: a second press would stand
-/// behind it.
+/// slow, the file panel being another process, and so may the panel be to
+/// close: a second press would stand behind the first.
 fn pace(control : @settings.Control, limits : Limits) -> Int64 {
-  if control is Add {
+  if control is (Add | OpenFile) {
     (limits.step / 3).to_int64()
   } else {
     limits.settle.to_int64()
@@ -282,41 +339,79 @@ async fn Run::press(
 }
 
 ///|
-/// Gives the password to the question about `action`, which `page` showed.
-/// Every check is made again on the page as it is right before: the
-/// question may have changed while the owner's command ran. False, and
-/// nothing given, where the question is no longer that one.
+/// The page as it is now, if it still shows the question about `action`
+/// that the password may go to.
+async fn Run::asked(
+  self : Run,
+  permission : @settings.Permission,
+  wanted : @settings.Goal,
+  action : @settings.Action,
+  past : @settings.Done,
+) -> @page.Page? {
+  // Looked for again: whose window it is counts here.
+  self.driver.found = None
+  let page = self.driver.page(permission, self.names, self.app.path)
+  if @settings.decide(permission, wanted, page.sight, past) is Give(asked) &&
+    asked == action &&
+    page.secure != "" {
+    Some(page)
+  } else {
+    None
+  }
+}
+
+///|
+/// Gives the password to the question about `action`, once that has stood
+/// long enough to take keys. Every check is made again on the page as it is
+/// right before: the question may have changed while the owner's command
+/// ran. Tried once more only where the driver says that it sent nothing.
+/// False, and nothing given, where the question is no longer that one.
 async fn Run::give(
   self : Run,
   permission : @settings.Permission,
   wanted : @settings.Goal,
   action : @settings.Action,
   past : @settings.Done,
-  page : @page.Page,
 ) -> Bool {
   let (short, full) = self.host().user()
-  if page.user is Some((field, shown)) && shown != short && shown != full {
-    self.driver.fill(field, short)
+  let named = page => {
+    match (page : @page.Page).user {
+      Some((_, shown)) => shown == short || shown == full
+      None => true
+    }
   }
-  let secret = self.host().password()
-  if self.driver.records() {
-    raise Failed("Cua Driver began to record: the password was not given")
+  for tries = 2; ; tries = tries - 1 {
+    try {
+      @async.sleep(self.host().limits.settle)
+      guard self.asked(permission, wanted, action, past) is Some(page) else {
+        return false
+      }
+      if !named(page) && page.user is Some((field, _)) {
+        self.driver.fill(field, short)
+      }
+      let secret = self.host().password()
+      if self.driver.records() {
+        raise Failed("Cua Driver began to record: the password was not given")
+      }
+      guard self.asked(permission, wanted, action, past) is Some(now) else {
+        return false
+      }
+      if !named(now) {
+        raise Failed(
+          "the question's user name could not be filled: the password was not given",
+        )
+      }
+      self.driver.type_secret(now.secure, secret)
+      return true
+    } catch {
+      NotSent(..) if tries > 1 => ()
+      NotSent(code~, ..) =>
+        raise Failed(
+          "Cua Driver would not type into the password field, no key was sent: \{code}",
+        )
+      error => raise error
+    }
   }
-  // Looked for again: whose window it is counts here.
-  self.driver.found = None
-  let now = self.driver.page(permission, self.names, self.app.path)
-  guard @settings.decide(permission, wanted, now.sight, past) is Give(asked) &&
-    asked == action &&
-    now.secure != "" else {
-    return false
-  }
-  if now.user is Some((_, shown)) && shown != short && shown != full {
-    raise Failed(
-      "the question's user name could not be filled: the password was not given",
-    )
-  }
-  self.driver.type_secret(now.secure, secret)
-  true
 }
 
 ///|
@@ -379,6 +474,7 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
     if last != Some(page.sight) {
       last = Some(page.sight)
       since = now
+      went.saw.push("\{(now - start) / 1000} s: \{shown(page.sight)}")
     }
     if !(page.sight is (Bare(..) | Menu(..))) {
       went.coming = false
@@ -400,7 +496,14 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
           went.why = if given {
             "the password was not accepted, and is not tried again"
           } else {
-            "nothing more came for \{most / 1000} s\{trouble}"
+            let stands = match page.sight {
+              Panel(..) if past.open_file > 0 =>
+                ": the file panel stays open after its Add was pressed"
+              Bare(state=Absent, ..) if past.open_file > 0 =>
+                ": the file panel took the app and closed, and the list still lacks it"
+              sight => ", but \{shown(sight)}"
+            }
+            "nothing more came for \{most / 1000} s\{stands}\{trouble}\{self.driver.asks_elsewhere()}"
           }
           return
         }
@@ -408,7 +511,7 @@ async fn Run::bring(self : Run, wanted : @settings.Goal, went : Went) -> Unit {
       Give(action) => {
         let tried = past.gave(action)
         try {
-          if self.give(permission, wanted, action, past, page) {
+          if self.give(permission, wanted, action, past) {
             // Counted before it is sent on: it is never typed again.
             past = tried
             went.did.push("gave the password to: \{page.says}")

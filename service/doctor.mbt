@@ -32,6 +32,7 @@ async fn Host::doctor(self : Host) -> Array[@core.Finding] {
         session: "\{@core.binary}-doctor",
         found: None,
         left: [],
+        asked: [],
       }
       if runs && (driver.records() catch { _ => false }) {
         find(

@@ -10,6 +10,7 @@ pub async fn handle(
     session: "\{@core.binary}-\{@async.now()}",
     found: None,
     left: [],
+    asked: [],
   }
   let answer = try {
     match request {
@@ -245,6 +246,7 @@ async fn Driver::change(
       before,
       after: Some(before),
       did: [],
+      saw: [],
       restart: false,
       why: "",
       open: "",
@@ -470,6 +472,11 @@ fn change_of(
     wanted: @core.state_name(end),
     after: went.after.map_or("unknown", after => @core.state_name(after)),
     did: FixedArray::from_array(went.did),
+    saw: if went.why == "" {
+      []
+    } else {
+      FixedArray::from_array(went.saw)
+    },
     allows: allowed(wanted, went.permission),
     restart: went.restart,
     why: went.why,

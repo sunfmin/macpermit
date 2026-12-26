@@ -60,6 +60,7 @@ pub(all) struct Change {
   wanted : String
   after : String
   did : FixedArray[String]
+  saw : FixedArray[String]
   allows : FixedArray[String]
   restart : Bool
   why : String

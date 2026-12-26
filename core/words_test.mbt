@@ -92,6 +92,7 @@ fn changed(before : String, after : String, why : String) -> @core.Answer {
         wanted: "on",
         after,
         did: ["pressed Add"],
+        saw: [],
         allows: ["Read"],
         restart: false,
         why,

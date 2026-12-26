@@ -244,6 +244,11 @@ sub press {
     # The first press clears the field, the next closes it.
     if (($sheet->{typing} // '') ne '') { $sheet->{typing} = '' } else { $sheet->{go} = 0 }
   }
+  elsif ($does eq 'opened' && fault('lost_open')) { }
+  elsif ($does eq 'opened' && fault('adds_nothing')) {
+    $s->{sheet} = undef;
+    $s->{asks_elsewhere} = 1;
+  }
   elsif ($does eq 'opened') {
     my $name = base($sheet->{path});
     if ($page eq 'acc') { $s->{sheet} = { kind => 'choose', name => $name } }
@@ -298,6 +303,10 @@ if ($tool eq 'list_apps') {
 }
 if ($tool eq 'list_windows') {
   my @windows = $page ? ({ window_id => 7, pid => 4242, app_name => 'System Settings', title => $w->{$page} }) : ();
+  push @windows, { window_id => 11, pid => 90, app_name => 'universalAccessAuthWarn', title => 'Screen Recording', layer => 0 };
+  push @windows, { window_id => 12, pid => 91, app_name => 'SecurityAgent', title => '', layer => 0 }
+    if $s->{asks_elsewhere};
+  @windows = grep { $_->{pid} == $args->{pid} } @windows if $args->{pid};
   my $panel = panel();
   push @windows, { window_id => 8, pid => 4242, app_name => 'System Settings', title => 'Open', layer => 8 }
     if $panel;
@@ -332,6 +341,12 @@ if ($tool eq 'set_value') {
 }
 if ($tool eq 'type_text') {
   $s->{wrong_press} = 1 unless held() eq 'secure';
+  # The driver's other way to refuse: no `refusal`, its code on top.
+  answer({ code => 'target_focus_unconfirmed', dispatched => JSON::PP::false, effect => 'refused',
+    message => 'the addressed element did not acquire keyboard focus; no key was dispatched' }, 1)
+    if fault('unfocused');
+  answer({ code => 'typing_interrupted', dispatched => JSON::PP::true,
+    message => "stopped inside '$args->{text}'" }, 1) if fault('interrupted');
   $s->{sheet}{typed} = $said->{text};
   answer({ status => 'ok', message => 'typed ' . length($args->{text}) . ' char(s)' });
 }
