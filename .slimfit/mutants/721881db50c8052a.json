@@ -1,0 +1,28 @@
+{
+  "tree": "4d97d8069c0ef62c2bf8121d5c71f266497e8372+8a93274b6da3c4aa",
+  "picker": "codex:01a2b2e6-d8ad-7381-9680-ff83d0ddb700:default",
+  "author": "claude-code:ef50c3be-82df-5d13-96a1-99a073c824c2:opus",
+  "picks": {
+    "moonbit": [
+      {
+        "name": "help/help.mbt:573:19: replace shared with true in Help::command_page [m-e9adb120a95cb6d8]",
+        "why": "The tests require --json on standalone help but never check that the whole manual lists it only once.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/help.mbt:645:8: replace !self.args.is_empty() with false in Help::whole [m-6e5c34c1d3448483]",
+        "why": "The whole-manual assertions check command headings without checking the new explanation of shared arguments.",
+        "outcome": "killed",
+        "first_outcome": "survived"
+      },
+      {
+        "name": "help/help.mbt:645:8: replace !self.args.is_empty() with true in Help::whole [m-cc60b3f0237a7a96]",
+        "why": "Macpermit has shared arguments, so its tests may miss a misleading explanation in a manual with none.",
+        "outcome": "survived",
+        "first_outcome": "survived"
+      }
+    ]
+  },
+  "added_lines": 11
+}
