@@ -1,0 +1,3 @@
+// What a page of System Settings says and which step comes next, pure: no
+// I/O. `moon prove` proves the decision (rules.mbt).
+proof_enabled = true

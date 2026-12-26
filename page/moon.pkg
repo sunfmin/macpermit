@@ -1,0 +1,6 @@
+// What the driver's tree of a System Settings window says, pure: no I/O.
+import {
+  "macpermit/settings",
+}
+
+proof_enabled = true

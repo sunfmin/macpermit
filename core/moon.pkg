@@ -1,0 +1,12 @@
+// What the tool decides, pure: no I/O. `moon prove` proves the contract of
+// every public function it can read.
+import {
+  "macpermit/help",
+  "macpermit/settings",
+  "moonbitlang/core/json",
+}
+
+proof_enabled = true
+
+// request.mbt is generated from the manual, as the generator writes it.
+formatter(ignore: [ "request.mbt" ])

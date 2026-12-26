@@ -1,0 +1,57 @@
+// Generated file, DON'T EDIT IT
+package "macpermit/page"
+
+import {
+  "macpermit/settings",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn language(@settings.Permission, String) -> Lang?
+
+pub fn title(@settings.Permission, Lang) -> String
+
+// Errors
+pub(all) suberror Unreadable {
+  Unreadable(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Entry {
+  name : String
+  state : @settings.State
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Lang {
+  English
+  Chinese
+}
+
+pub struct Page {
+  lang : Lang
+  entries : FixedArray[Entry]
+  mine : Int32
+  sight : @settings.Sight
+  says : String
+  leave : String
+  user : (String, String)?
+  secure : String
+  // private fields
+}
+pub fn Page::entry(Self, FixedArray[String]) -> Entry?
+pub fn Page::read(Tree, @settings.Permission, FixedArray[String], String) -> Self raise Unreadable
+pub fn Page::token(Self, @settings.Control) -> String?
+
+pub struct Tree {
+  title : String
+  // private fields
+}
+pub fn Tree::read(@json.Json) -> Self raise Unreadable
+
+// Type aliases
+
+// Traits

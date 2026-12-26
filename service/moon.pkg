@@ -1,0 +1,17 @@
+// The effect package: `handle` reads the world, asks the pure packages what
+// to do, and does it.
+import {
+  "macpermit/core",
+  "macpermit/page",
+  "macpermit/settings",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+import {
+  "macpermit/scratch",
+} for "wbtest"

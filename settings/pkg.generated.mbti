@@ -1,0 +1,110 @@
+// Generated file, DON'T EDIT IT
+package "macpermit/settings"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn decide(Permission, Goal, Sight, Done) -> Step
+
+pub fn satisfied(Permission, Goal, State) -> Bool
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Action {
+  Allow
+  Remove
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Control {
+  Add
+  Requested
+  ChooseApp
+  Override
+  Ok
+  AllowOverride
+  Row
+  RemoveRow
+  UsePassword
+  Later
+  Toggle
+  GoToFolder
+  FillPath
+  EnterPath
+  OpenFile
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Done {
+  add : Int32
+  requested : Int32
+  choose_app : Int32
+  override_all : Int32
+  ok : Int32
+  allow : Int32
+  row : Int32
+  remove : Int32
+  use_password : Int32
+  later : Int32
+  toggle : Int32
+  go_to : Int32
+  fill : Int32
+  enter : Int32
+  open_file : Int32
+  gave_allow : Int32
+  gave_remove : Int32
+}
+pub fn Done::gave(Self, Action) -> Self
+pub fn Done::none() -> Self
+pub fn Done::pressed(Self, Control) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Goal {
+  TurnOn
+  TurnOff
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Permission {
+  Accessibility
+  ScreenRecording
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Sight {
+  Bare(state~ : State, chosen~ : Bool)
+  Menu(offers~ : Bool)
+  Choose
+  Review(left~ : Int32)
+  Question(action~ : Action, touch~ : Bool)
+  Restart
+  Panel(ready~ : Bool)
+  GoTo(filled~ : Bool)
+  Blank
+  Foreign
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum State {
+  On
+  Limited
+  Off
+  Absent
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Step {
+  Finished
+  Wait
+  Press(Control)
+  Give(Action)
+  Halt
+}
+
+// Type aliases
+
+// Traits

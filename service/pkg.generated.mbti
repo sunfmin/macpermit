@@ -1,0 +1,35 @@
+// Generated file, DON'T EDIT IT
+package "macpermit/service"
+
+import {
+  "macpermit/core",
+}
+
+// Values
+pub async fn handle(@core.Request, host? : Host) -> @core.Answer
+
+// Errors
+
+// Types and methods
+pub(all) struct Host {
+  path : String
+  env : Map[String, String]
+  config : String
+  limits : Limits
+}
+pub fn Host::here() -> Self
+
+pub(all) struct Limits {
+  read : Int32
+  admin : Int32
+  password : Int32
+  step : Int32
+  accept : Int32
+  settle : Int32
+  pause : Int32
+  change : Int32
+}
+
+// Type aliases
+
+// Traits

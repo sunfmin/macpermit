@@ -1,0 +1,168 @@
+// Generated file, DON'T EDIT IT
+package "macpermit/core"
+
+import {
+  "macpermit/help",
+  "macpermit/settings",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const UNMET : Int32 = 40
+
+pub fn allows(@settings.Permission) -> FixedArray[String]
+
+pub let binary : String
+
+pub fn[T : @json.FromJson] optional_from(@json.Json?, @json.DecodeContext) -> T? raise @json.JsonDecodeError
+
+pub fn permission_name(@settings.Permission) -> String
+
+pub fn state_name(@settings.State) -> String
+
+pub fn steps(@settings.Permission, @settings.Goal, @settings.State) -> FixedArray[String]
+
+pub fn taking_back(String, Array[(@settings.Permission, @settings.State, @settings.State)]) -> TakingBack
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Answer {
+  Lists(lists~ : FixedArray[List])
+  Held(app~ : App, permissions~ : FixedArray[Holding])
+  Planned(app~ : App, plan~ : FixedArray[Plan], taking_back~ : TakingBack)
+  Changed(app~ : App, permissions~ : FixedArray[Change], admin~ : String?, taking_back~ : TakingBack)
+  Doctor(findings~ : FixedArray[Finding])
+  Refused(error~ : String, faults~ : FixedArray[Fault])
+}
+pub fn Answer::exit_code(Self) -> ExitCode
+pub fn Answer::refuse(Refusal, String, String) -> Self
+pub fn Answer::usage(String, command? : String) -> Self
+pub fn Answer::words(Self) -> String
+pub impl @json.FromJson for Answer
+pub impl @json.ToJson for Answer
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct App {
+  name : String
+  path : String
+  bundle_id : String
+  signature : Signature
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Change {
+  permission : String
+  before : String
+  wanted : String
+  after : String
+  did : FixedArray[String]
+  allows : FixedArray[String]
+  restart : Bool
+  why : String
+  left : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Entry {
+  name : String
+  state : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ExitCode {
+  code : Int32
+}
+pub fn ExitCode::get(Self) -> Int32
+pub fn ExitCode::new(Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Fault {
+  code : Refusal
+  message : String
+  fix : String
+}
+pub impl @json.FromJson for Fault
+pub impl @json.ToJson for Fault
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Finding {
+  finding : String
+  fix : String
+}
+pub impl @json.FromJson for Finding
+pub impl @json.ToJson for Finding
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Holding {
+  permission : String
+  listed : Bool
+  state : String
+  detail : String
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct List {
+  permission : String
+  entries : FixedArray[Entry]
+}
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Plan {
+  permission : String
+  now : String
+  wanted : String
+  steps : FixedArray[String]
+  allows : FixedArray[String]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Refusal {
+  Usage
+  NoDriver
+  NoApp
+  AmbiguousApp
+  TwoEntries
+  NoPassword
+  NoAdmin
+  Recording
+  Busy
+  Unreadable
+}
+pub fn Refusal::all() -> Array[Self]
+pub fn Refusal::exit_code(Self) -> ExitCode
+pub impl @help.Table for Refusal
+pub impl @json.FromJson for Refusal
+pub impl @json.ToJson for Refusal
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Request {
+  Status(app~ : String?)
+  On(app~ : String, accessibility~ : Bool, screen_recording~ : Bool, dry_run~ : Bool)
+  Off(app~ : String, accessibility~ : Bool, screen_recording~ : Bool, dry_run~ : Bool)
+  Doctor
+}
+pub impl @json.FromJson for Request
+pub impl @json.ToJson for Request
+
+#derive(Eq, @debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct Signature {
+  signed : Bool
+  identifier : String
+  team : String
+  notarized : Bool
+  source : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TakingBack {
+  undo : FixedArray[String]
+  irreversible : String
+}
+
+// Type aliases
+
+// Traits
