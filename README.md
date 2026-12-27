@@ -26,7 +26,11 @@ An agent that works with the tool is sent to its help by [the skill](skills/macp
 
 ## Develop
 
-`./gate.sh` is the definition of "may land": the same for a person and for factorium. How the tool is built is `tide-cli help all`.
+Read `tide-cli help all` for build instructions. The director coordinates work with `ringmaster` in one directory on `main`. When a change needs a mutant record, the director uses `ringmaster start` to have a second agent pick from the output of `slimfit check --mutants`.
+
+After everyone commits, the director runs `./gate.sh` once. If it passes, the director pushes the default branch `main` directly. Track remaining work in GitHub issues.
+
+Release only when the owner asks, using `packaging/release.sh` and the `sunfmin/homebrew-tap` release workflow.
 
 ## License
 
