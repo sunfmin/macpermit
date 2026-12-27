@@ -30,7 +30,7 @@ Read `tide-cli help all` for build instructions. The director coordinates work w
 
 After everyone commits, the director runs `./gate.sh` once. If it passes, the director pushes the default branch `main` directly. Track remaining work in GitHub issues.
 
-Release only when the owner asks, using `packaging/release.sh` and the `sunfmin/homebrew-tap` release workflow.
+Only when the owner asks for a release, run `sendoff plan macpermit`. Review the commits, versions, order and any refusals, then run `sendoff run <plan id>`.
 
 ## License
 
